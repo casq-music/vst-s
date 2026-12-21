@@ -10,6 +10,7 @@ VST3 plugins built with JUCE and CMake.
 | [Crystals](Crystals/) | Harmonic resonator with 7 resonance types |
 | [Apex](Apex/) | Mixing and mastering suite with 21 modules (Core, Modern, Vintage) |
 | [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
+| [Mirror](Mirror/) | Resynthesis synth: recreates any sample as a playable instrument *(in development)* |
 
 ## Features
 

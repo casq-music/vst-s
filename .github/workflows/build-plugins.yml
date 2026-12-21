@@ -11,6 +11,7 @@ on:
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
+      - 'Mirror/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
+      - 'Mirror/**'
   workflow_dispatch:
     inputs:
       release:
@@ -74,13 +76,25 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
 
+  # Prueba del motor de Mirror (sin JUCE): detección del tipo de sonido, fidelidad de la
+  # recreación, transposición, ruido, reconstrucción espectral, estabilidad, clics y CPU.
+  mirror-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor DSP
+        working-directory: Mirror
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
   build-windows:
     name: build-windows (${{ matrix.plugin }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror]
 
     defaults:
       run:
@@ -113,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror]
 
     defaults:
       run:
