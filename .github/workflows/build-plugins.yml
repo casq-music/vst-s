@@ -143,3 +143,41 @@ jobs:
           path: ${{ matrix.plugin }}/dist
           if-no-files-found: error
           retention-days: 90
+
+  # Al subir un tag de version (por ejemplo v1.0.0) se crea el Release con los 8 plugins.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Descargar los plugins compilados
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Preparar los archivos del Release
+        run: |
+          V="${GITHUB_REF_NAME}"
+          mkdir -p release
+          for P in Spice Crystals Balance Apex; do
+            (cd "artifacts/$P-VST3-Windows-v1.0.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
+            cp "artifacts/$P-VST3-macOS-v1.0.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
+          done
+          ls -la release
+
+      - name: Descargar las notas del Release
+        uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: .github
+
+      - name: Crear el Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "CASQ Plugins $GITHUB_REF_NAME" \
+            --notes-file src/.github/release-notes.md
