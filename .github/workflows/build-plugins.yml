@@ -1,8 +1,8 @@
-name: CASQ Plugins v1.0.0
-run-name: CASQ Plugins v1.0.0
+name: CASQ Plugins v1.1.0
+run-name: CASQ Plugins v1.1.0
 
 # Se ejecuta cuando cambias el código de un plugin, y también a mano
-# desde la pestaña Actions -> "CASQ Plugins v1.0.0" -> Run workflow.
+# desde la pestaña Actions -> "CASQ Plugins v1.1.0" -> Run workflow.
 on:
   push:
     paths:
@@ -11,6 +11,7 @@ on:
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
+      - 'Mirror/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
@@ -19,10 +20,11 @@ on:
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
+      - 'Mirror/**'
   workflow_dispatch:
     inputs:
       release:
-        description: 'Version para publicar como Release (ej. v1.0.0). Vacio = solo compilar'
+        description: 'Version para publicar como Release (ej. v1.1.0). Vacio = solo compilar'
         required: false
         default: ''
 
@@ -74,13 +76,25 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
 
+  # Prueba del motor de Mirror (sin JUCE): detección del tipo de sonido, fidelidad de la
+  # recreación, transposición, ruido, reconstrucción espectral, estabilidad, clics y CPU.
+  mirror-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor DSP
+        working-directory: Mirror
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
   build-windows:
     name: build-windows (${{ matrix.plugin }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror]
 
     defaults:
       run:
@@ -101,7 +115,7 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-Windows-v1.0.0
+          name: ${{ matrix.plugin }}-VST3-Windows-v1.1.0
           path: ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/VST3
           if-no-files-found: error
           retention-days: 90
@@ -113,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror]
 
     defaults:
       run:
@@ -144,12 +158,12 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-macOS-v1.0.0
+          name: ${{ matrix.plugin }}-VST3-macOS-v1.1.0
           path: ${{ matrix.plugin }}/dist
           if-no-files-found: error
           retention-days: 90
 
-  # Run workflow con "release" = v1.0.0 crea el tag y el Release con los 8 plugins.
+  # Run workflow con "release" = v1.1.0 crea el tag y el Release con los plugins.
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.release != ''
     needs: [build-windows, build-macos]
@@ -166,9 +180,9 @@ jobs:
         run: |
           V="${{ inputs.release }}"
           mkdir -p release
-          for P in Spice Crystals Balance Apex; do
-            (cd "artifacts/$P-VST3-Windows-v1.0.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
-            cp "artifacts/$P-VST3-macOS-v1.0.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
+          for P in Spice Crystals Balance Apex Mirror; do
+            (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
+            cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
           done
           ls -la release
 

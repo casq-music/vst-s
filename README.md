@@ -10,6 +10,7 @@ VST3 plugins built with JUCE and CMake.
 | [Crystals](Crystals/) | Harmonic resonator with 7 resonance types |
 | [Apex](Apex/) | Mixing and mastering suite with 21 modules (Core, Modern, Vintage) |
 | [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
+| [Mirror](Mirror/) | Resynthesis synth: recreates any sample as a playable instrument |
 
 ## Features
 
@@ -49,6 +50,18 @@ VST3 plugins built with JUCE and CMake.
 - Automatic headroom so the correction never clips
 - Response graph showing the measurement, target and correction
 
+### Mirror
+- Resynthesis synth: load a sample and play it as an instrument
+- Loads WAV, AIFF, FLAC, MP3 and OGG (up to 30 s); drag & drop onto the display
+- Tell it what the sound is: Tonal, Bell, Voice, Drums, Texture or Auto (detects it)
+- Two engines: additive (harmonics + noise) for pitched sounds, spectral for drums and textures
+- 4 quality levels (Eco, Normal, High, Ultra) to balance detail and CPU
+- Start, Speed (freeze up to 400%, independent of pitch), Loop / Ping-Pong, Coarse / Fine, Flat pitch
+- Tone, Noise, Bright, Formant, Inharm and Keep Formants
+- ADSR envelope with live graph, Voices (mono legato), Unison, Detune, Width, Glide, Velocity
+- The sample is saved inside your Live set
+- Factory presets, Init, and saving your own presets
+
 ## Download
 
 Download the latest version from the **[Releases](../../releases/latest)** page.
@@ -58,12 +71,12 @@ Development builds are available in the **Actions** tab (Artifacts section of ea
 
 ### Windows
 
-1. Unzip `<Plugin>-v1.0.0-Windows.zip` and copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+1. Unzip `<Plugin>-v1.1.0-Windows.zip` and copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 2. Rescan plugins in your DAW.
 
 ### macOS
 
-1. Unzip `<Plugin>-v1.0.0-macOS.zip` and copy the `.vst3` file to `~/Library/Audio/Plug-Ins/VST3/`.
+1. Unzip `<Plugin>-v1.1.0-macOS.zip` and copy the `.vst3` file to `~/Library/Audio/Plug-Ins/VST3/`.
 2. The plugins are not notarized by Apple. If your DAW blocks them or doesn't show them,
    run this in Terminal (replace `Spice` with the plugin name):
 
