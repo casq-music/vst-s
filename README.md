@@ -53,6 +53,27 @@ VST3 plugins built with JUCE and CMake.
 
 The `.vst3` files are not stored in the repository: GitHub builds them on every push, and
 you can download them from the **Actions** tab (Artifacts section of each run).
+Each plugin comes in a **Windows** and a **macOS** version (universal: Intel and Apple Silicon).
 
-When installing a new version, delete the old `.vst3` files/folders from your plugin folder
-(usually `C:\Program Files\Common Files\VST3\`) to avoid duplicates.
+### Windows
+
+1. Unzip the download and copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+2. Rescan plugins in your DAW.
+
+### macOS
+
+1. Unzip the download. Inside there is another zip (for example `Spice.vst3.zip`): unzip it too.
+2. Copy the `.vst3` file to `~/Library/Audio/Plug-Ins/VST3/`.
+3. The plugins are not notarized by Apple. If your DAW blocks them or doesn't show them,
+   run this in Terminal (replace `Spice` with the plugin name):
+
+   ```
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Spice.vst3
+   ```
+
+4. Rescan plugins in your DAW.
+
+### Updating
+
+When installing a new version, delete the old `.vst3` files/folders from your plugin folder first
+to avoid duplicates.
