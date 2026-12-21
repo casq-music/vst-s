@@ -104,7 +104,7 @@ jobs:
   # Version para Mac: binario universal (Apple Silicon + Intel), firmado ad-hoc.
   # Se comprime con ditto para que el .vst3 conserve permisos y estructura de bundle.
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
