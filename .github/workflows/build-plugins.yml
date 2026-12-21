@@ -20,6 +20,11 @@ on:
       - 'Common/**'
       - 'Apex/**'
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Version para publicar como Release (ej. v1.0.0). Vacio = solo compilar'
+        required: false
+        default: ''
 
 jobs:
   # Prueba rápida del motor de audio de Crystals (sin JUCE): mide afinación, caída,
@@ -144,9 +149,9 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # Al subir un tag de version (por ejemplo v1.0.0) se crea el Release con los 8 plugins.
+  # Run workflow con "release" = v1.0.0 crea el tag y el Release con los 8 plugins.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && inputs.release != ''
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     permissions:
@@ -159,7 +164,7 @@ jobs:
 
       - name: Preparar los archivos del Release
         run: |
-          V="${GITHUB_REF_NAME}"
+          V="${{ inputs.release }}"
           mkdir -p release
           for P in Spice Crystals Balance Apex; do
             (cd "artifacts/$P-VST3-Windows-v1.0.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
@@ -177,7 +182,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/*.zip \
+          gh release create "${{ inputs.release }}" release/*.zip \
             --repo "$GITHUB_REPOSITORY" \
-            --title "CASQ Plugins $GITHUB_REF_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "CASQ Plugins ${{ inputs.release }}" \
             --notes-file src/.github/release-notes.md
