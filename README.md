@@ -55,4 +55,4 @@ The `.vst3` files are not stored in the repository: GitHub builds them on every 
 you can download them from the **Actions** tab (Artifacts section of each run).
 
 When installing a new version, delete the old `.vst3` files/folders from your plugin folder
-(usually `C:\Program Files\Common Files\VST3\`) to avoid duplicates in Live.
+(usually `C:\Program Files\Common Files\VST3\`) to avoid duplicates.
