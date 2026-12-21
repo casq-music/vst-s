@@ -2,7 +2,7 @@ Claude-driven vst development
 
 # VST's
 
-VST3 plugins by **CASQ**, built with JUCE and CMake.
+VST3 plugins built with JUCE and CMake.
 
 | Plugin | What it is |
 |---|---|
