@@ -1,0 +1,58 @@
+Claude-driven vst development
+
+# VST's
+
+VST3 plugins by **CASQ**, built with JUCE and CMake.
+
+| Plugin | What it is |
+|---|---|
+| [Spice](Spice/) | Saturation with 6 curves, tone control and 4x oversampling |
+| [Crystals](Crystals/) | Harmonic resonator with 7 resonance types |
+| [Apex](Apex/) | Mixing and mastering suite with 21 modules (Core, Modern, Vintage) |
+| [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
+
+## Features
+
+### Spice
+- 6 saturation curves: Soft, Hard, Tube, Tape, Fuzz and Fold, with smooth crossfade between them
+- Tone section with Low and High shelves to add or remove lows and highs
+- Drive, Output and Mix (dry/wet)
+- 4x oversampling to reduce aliasing
+- Live transfer curve display
+- Factory presets, Init, and saving your own presets
+
+### Crystals
+- 7 resonance types: Glass, Saw, Square, Bell, String, Sub and Vowel
+- Resonances tuned to a root note and scale (or individual notes), with optional MIDI control
+- Depth, Decay, Spread, Shift, Drift and Tilt controls, plus a note range
+- Glowing-line visuals of the active resonances
+- Factory presets (Colour Bass Stab, Metal Ring, Plucked Strings, Sub Weight, Hollow Square and more), Init, and saving your own presets
+
+### Apex
+- 21 modules inspired by modern mastering suites:
+  - **Core:** Equalizer (x2), Dynamic EQ, Dynamics, Exciter, Imager, Match EQ, Maximizer
+  - **Modern:** Band Bank, Bass Control, Clarity, Impact, Low End Focus, Master Rebalance, Spectral Shaper, Stabilizer, Stem EQ, Unlimiter
+  - **Vintage:** Vintage Compressor, Vintage EQ, Vintage Limiter, Vintage Tape
+- Build your own chain: add and remove modules, with per-module bypass
+- Global dry/wet plus dry/wet on every module, phase-matched so there is no comb filtering at mid settings
+- Dynamic per-module graphics (EQ curves that follow the knobs, vectorscope in Imager, gain reduction, etc.)
+- Spectrum analyzer and visuals can be switched off to save CPU
+- Input/output gain and loudness (LUFS) metering
+- Presets that store the whole chain, Init, and saving your own presets
+
+### Balance
+- Headphone correction curves built from frequency response measurements
+- Included presets: KZ EDX Pro (Sample 1, Sample 2, Average) and Focusrite Scarlett Studio HP60 MkIII
+- Add your own headphones as JSON presets in `%APPDATA%\CASQ\Balance\Presets`
+- High-fidelity convolution in Linear phase or Zero latency mode
+- Strength, Bass, Treble and Boost controls, Safe Highs, and L/R separate or averaged correction
+- Automatic headroom so the correction never clips
+- Response graph showing the measurement, target and correction
+
+## Download
+
+The `.vst3` files are not stored in the repository: GitHub builds them on every push, and
+you can download them from the **Actions** tab (Artifacts section of each run).
+
+When installing a new version, delete the old `.vst3` files/folders from your plugin folder
+(usually `C:\Program Files\Common Files\VST3\`) to avoid duplicates in Live.

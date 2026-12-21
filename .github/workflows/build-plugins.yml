@@ -1,0 +1,101 @@
+name: CASQ Plugins v1.0.0
+run-name: CASQ Plugins v1.0.0
+
+# Se ejecuta cuando cambias el código de un plugin, y también a mano
+# desde la pestaña Actions -> "CASQ Plugins v1.0.0" -> Run workflow.
+on:
+  push:
+    paths:
+      - 'Spice/**'
+      - 'Crystals/**'
+      - 'Balance/**'
+      - 'Common/**'
+      - 'Apex/**'
+      - '.github/workflows/build-plugins.yml'
+  pull_request:
+    paths:
+      - 'Spice/**'
+      - 'Crystals/**'
+      - 'Balance/**'
+      - 'Common/**'
+      - 'Apex/**'
+  workflow_dispatch:
+
+jobs:
+  # Prueba rápida del motor de audio de Crystals (sin JUCE): mide afinación, caída,
+  # estabilidad con parámetros extremos, clics y uso de CPU.
+  crystals-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor DSP
+        working-directory: Crystals
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/ResonatorBank.cpp -o dsp_test
+          ./dsp_test
+
+  # Prueba del motor de correccion de Balance (sin JUCE): error del FIR real contra la curva
+  # deseada, fase lineal exacta, limites, headroom y que tan plano queda cada preset.
+  balance-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor de correccion
+        working-directory: Balance
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/FilterDesigner.cpp -o dsp_test
+          ./dsp_test
+
+  # Prueba de las curvas y filtros de tono de Spice (sin JUCE)
+  spice-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas de Spice
+        working-directory: Spice
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp -o dsp_test
+          ./dsp_test
+
+  # Prueba del motor de Apex (sin JUCE): estabilidad de los 21 modulos, transparencia,
+  # techo y latencia del Maximizer, bypass sin clics, Match EQ y CPU
+  apex-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas de Apex
+        working-directory: Apex
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
+  build-windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [Spice, Crystals, Balance, Apex]
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.plugin }}
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar con CMake (descarga JUCE)
+        run: cmake -B build -A x64
+
+      - name: Compilar en Release
+        run: cmake --build build --config Release --parallel
+
+      # Se sube la carpeta VST3 completa para que el zip conserve la carpeta
+      # "<Plugin>.vst3" que hay que copiar a Windows.
+      - name: Guardar el VST3 como descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.plugin }}-VST3-Windows-v1.0.0
+          path: ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/VST3
+          if-no-files-found: error
+          retention-days: 90
