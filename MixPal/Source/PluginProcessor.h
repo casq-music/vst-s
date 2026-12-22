@@ -150,6 +150,8 @@ private:
     void applySettingsToParams (const mixpal::ChainSettings& s);
     void finishListening();
     void finishMixAnalysis();
+    void buildRecommendations (bool applyMaster);
+    juce::String currentTargetKey() const;
     void captureHubFrame();
     void publishAdvice();
     void updateLatency();
@@ -209,6 +211,11 @@ private:
     std::vector<mixpal::TrackCapture> captures;
     mixpal::MixCapture mixCapture;
     HubReport report;
+    bool analysisAvailable = false;
+    std::array<float, mixpal::kNumBands> analysedMixBands {};
+    mixpal::ListenResult mixListen;
+    float mixWidth = 0.0f;
+    juce::String recommendationKey;
     std::array<Reference, 3> references;
     std::atomic<bool> loadingReference { false };
     juce::ThreadPool pool { 1 };

@@ -238,7 +238,7 @@ void MixPalEditor::updateTexts()
         {
             const auto& s = rep.styles.front();
             advice.push_back ("Sounds like: " + juce::String (mixpal::genreName (s.genre)) + " / " + mixpal::styleName (s.genre, s.style)
-                              + " (" + juce::String ((int) std::lround (s.score * 100.0f)) + "% match). Press USE to compare against it.");
+                              + " (" + juce::String ((int) std::lround (s.score * 100.0f)) + "% match). USE switches to it; any style you pick updates all the advice.");
             ++highlight;
         }
         for (const auto& c : rep.conflicts)

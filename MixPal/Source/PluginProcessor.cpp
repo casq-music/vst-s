@@ -589,6 +589,14 @@ float MixPalProcessor::targetLoudness() const
     return makeProfile ((int) genreParam->load(), (int) styleParam->load()).loudness;
 }
 
+juce::String MixPalProcessor::currentTargetKey() const
+{
+    const int c = (int) compareParam->load();
+    const bool refOk = c > 0 && references[(size_t) c - 1].data.valid;
+    return juce::String ((int) genreParam->load()) + "/" + juce::String ((int) styleParam->load()) + "/"
+           + (refOk ? juce::String (c) + references[(size_t) c - 1].name : juce::String ("style"));
+}
+
 juce::String MixPalProcessor::targetName() const
 {
     const int c = (int) compareParam->load();
@@ -684,8 +692,6 @@ void MixPalProcessor::finishMixAnalysis()
     collector.clearDone();
 
     report = {};
-    const auto profile = makeProfile ((int) genreParam->load(), (int) styleParam->load());
-    auto levelProfile = profile;
 
     // Espectro promedio de la mezcla (momentos con sonido)
     std::array<double, kNumBands> sum {};
@@ -704,7 +710,25 @@ void MixPalProcessor::finishMixAnalysis()
         return;
     }
     for (int b = 0; b < kNumBands; ++b)
-        report.mixBands[(size_t) b] = toDb ((float) (sum[(size_t) b] / used));
+        analysedMixBands[(size_t) b] = toDb ((float) (sum[(size_t) b] / used));
+
+    mixListen = analyseListen (collector);
+    mixWidth = collector.midSum > 0.0 ? (float) std::sqrt (collector.sideSum / collector.midSum) : 0.0f;
+    analysisAvailable = true;
+    buildRecommendations (true);
+}
+
+// Recalcula todas las recomendaciones con el estilo / referencia elegidos ahora
+// (sin volver a escuchar: usa lo que se capturó en ANALYZE MIX)
+void MixPalProcessor::buildRecommendations (bool applyMaster)
+{
+    if (! analysisAvailable)
+        return;
+
+    report = {};
+    report.mixBands = analysedMixBands;
+    const auto levelProfile = makeProfile ((int) genreParam->load(), (int) styleParam->load());
+    recommendationKey = currentTargetKey();
 
     const auto target = targetCurve();
     report.tonal = adviseTonal (report.mixBands, target);
@@ -793,10 +817,8 @@ void MixPalProcessor::finishMixAnalysis()
     }
 
     // Máster: lo que este HUB va a procesar
-    const auto mixListen = analyseListen (collector);
-    if (mixListen.valid)
+    if (mixListen.valid && applyMaster)
     {
-        const float mixWidth = collector.midSum > 0.0 ? (float) std::sqrt (collector.sideSum / collector.midSum) : 0.0f;
         const int c = (int) compareParam->load();
         const float refWidth = (c > 0 && references[(size_t) c - 1].data.valid) ? references[(size_t) c - 1].data.width : 0.0f;
         const auto master = suggestMaster (mixListen, target, targetLoudness(), mixWidth, refWidth);
@@ -885,6 +907,10 @@ void MixPalProcessor::timerCallback()
         reg.hubId.store (instanceId);
         reg.hubGenre.store ((int) genreParam->load());
         reg.hubStyle.store ((int) styleParam->load());
+
+        // Si cambias el estilo o la referencia, las recomendaciones se adaptan solas
+        if (analysisAvailable && ! mixAnalysing && currentTargetKey() != recommendationKey)
+            buildRecommendations (true);
 
         if (mixAnalysing)
         {

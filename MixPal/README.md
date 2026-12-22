@@ -18,7 +18,7 @@ level-matched) before doing it with your own plugins. The EQ curve can be edited
 
 1. Choose the genre and style (or load up to 3 **reference tracks**).
 2. Play the drop and press **ANALYZE MIX** (~20 s).
-3. MixPal sees every track with MixPal and shows:
+3. MixPal sees every track with MixPal and shows (changing the style or reference afterwards updates everything, no need to analyse again):
    - **Level of each track** vs. what the style expects (the advice also appears on each track's MixPal).
    - **Clashes** between tracks (e.g. Kick vs Sub at 45-56 Hz) and which one should make room.
      The track that yields can hear the fix in PREVIEW (a dynamic band keyed by the other track).
