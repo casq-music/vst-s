@@ -78,7 +78,7 @@ public:
 
 private:
     MixPalProcessor& proc;
-    juce::TextButton allButton { "ALL PREVIEWS" };
+    juce::TextButton allButton { "PREVIEWS" };
     struct PreviewHit { juce::Rectangle<float> area; std::uint64_t id; bool on; };
     std::vector<PreviewHit> hits;
 };

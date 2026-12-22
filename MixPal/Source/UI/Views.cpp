@@ -472,7 +472,7 @@ TrackTable::TrackTable (MixPalProcessor& p) : proc (p)
 
 void TrackTable::resized()
 {
-    allButton.setBounds (getLocalBounds().reduced (16, 10).removeFromTop (24).removeFromRight (120).reduced (0, 1));
+    allButton.setBounds (getLocalBounds().reduced (16, 10).removeFromTop (24).removeFromRight (84).reduced (0, 1));
 }
 
 void TrackTable::mouseDown (const juce::MouseEvent& e)
@@ -492,8 +492,9 @@ void TrackTable::update()
     bool allOn = ! rows.empty();
     for (const auto& r : rows)
         allOn = allOn && r.previewOn;
-    allButton.setButtonText (allOn ? "ALL PREVIEWS: ON" : "ALL PREVIEWS: OFF");
-    allButton.setColour (juce::TextButton::buttonColourId, allOn ? cyan.withAlpha (0.4f) : cyan.withAlpha (0.12f));
+    // Verde = todas las pistas con PREVIEW activo; gris = no
+    allButton.setColour (juce::TextButton::buttonColourId, allOn ? cyan : panelHi);
+    allButton.setColour (juce::TextButton::textColourOffId, allOn ? bgBottom : textDim);
     allButton.setEnabled (! rows.empty());
     repaint();
 }
