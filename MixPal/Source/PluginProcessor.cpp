@@ -411,12 +411,14 @@ juce::String MixPalProcessor::getTrackName() const
 
 void MixPalProcessor::updateTrackProperties (const TrackProperties& properties)
 {
-    juce::MessageManager::callAsync ([this, safe = juce::WeakReference<MixPalProcessor> (this), properties]
+    juce::WeakReference<MixPalProcessor> weak (this);
+    juce::MessageManager::callAsync ([weak, properties]
     {
-        if (safe.get() == nullptr)
-            return;
-        trackName = properties.name;
-        trackColour = properties.colour;
+        if (auto* self = weak.get())
+        {
+            self->trackName = properties.name;
+            self->trackColour = properties.colour;
+        }
     });
 }
 
@@ -813,7 +815,8 @@ void MixPalProcessor::loadReference (const juce::File& file)
         index = (int) compareParam->load() - 1;
 
     loadingReference.store (true);
-    pool.addJob ([this, file, index]
+    juce::WeakReference<MixPalProcessor> weak (this);
+    pool.addJob ([this, weak, file, index]
     {
         std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
         ReferenceAnalysis result;
@@ -824,17 +827,17 @@ void MixPalProcessor::loadReference (const juce::File& file)
             reader->read (&buf, 0, len, 0, true, true);
             result = analyseReference (buf.getReadPointer (0), buf.getReadPointer (1), (size_t) len, reader->sampleRate);
         }
-        juce::MessageManager::callAsync ([this, safe = juce::WeakReference<MixPalProcessor> (this), result, index,
-                                          name = file.getFileNameWithoutExtension()]
+        juce::MessageManager::callAsync ([weak, result, index, name = file.getFileNameWithoutExtension()]
         {
-            if (safe.get() == nullptr)
+            auto* self = weak.get();
+            if (self == nullptr)
                 return;
             if (result.valid)
             {
-                references[(size_t) index] = { name, result };
-                setParam ("compare", (float) (index + 1));
+                self->references[(size_t) index] = { name, result };
+                self->setParam ("compare", (float) (index + 1));
             }
-            loadingReference.store (false);
+            self->loadingReference.store (false);
         });
     });
 }

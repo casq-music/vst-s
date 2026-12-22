@@ -124,8 +124,9 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
     {
         chooser = std::make_unique<juce::FileChooser> ("Load a reference track", juce::File::getSpecialLocation (juce::File::userMusicDirectory),
                                                        proc.getAudioWildcard());
+        juce::Component::SafePointer<MixPalEditor> safe (this);
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [safe = juce::Component::SafePointer<MixPalEditor> (this)] (const juce::FileChooser& fc)
+                              [safe] (const juce::FileChooser& fc)
                               {
                                   if (safe != nullptr && fc.getResult().existsAsFile())
                                       safe->proc.loadReference (fc.getResult());
