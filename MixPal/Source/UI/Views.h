@@ -73,10 +73,14 @@ public:
     explicit TrackTable (MixPalProcessor& p);
     void update();
     void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
 
 private:
     MixPalProcessor& proc;
-    int lastCount = -1;
+    juce::TextButton allButton { "ALL PREVIEWS" };
+    struct PreviewHit { juce::Rectangle<float> area; std::uint64_t id; bool on; };
+    std::vector<PreviewHit> hits;
 };
 
 } // namespace mixpal::ui

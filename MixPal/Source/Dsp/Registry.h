@@ -28,6 +28,10 @@ struct Slot
 
     // Datos en vivo (los escribe el audio de esa instancia)
     std::atomic<float> momentaryLufs { -120.0f };
+
+    // PREVIEW de la pista: estado actual y pedido del HUB (-1 = ninguno, 0 = apagar, 1 = prender)
+    std::atomic<int> previewOn { 0 };
+    std::atomic<int> previewRequest { -1 };
     std::array<std::atomic<float>, kNumBands> bandPower {};
     std::array<std::atomic<float>, KeyBands::kCount> keyLevel {}, keyRef {};
 

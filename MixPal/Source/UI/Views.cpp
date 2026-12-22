@@ -453,10 +453,48 @@ void TextPanel::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-TrackTable::TrackTable (MixPalProcessor& p) : proc (p) {}
+TrackTable::TrackTable (MixPalProcessor& p) : proc (p)
+{
+    allButton.setColour (juce::TextButton::buttonColourId, cyan.withAlpha (0.12f));
+    allButton.setColour (juce::TextButton::textColourOffId, text);
+    allButton.setTooltip ("Turns PREVIEW on (or off) on every track with MixPal.");
+    allButton.onClick = [this]
+    {
+        const auto rows = proc.getLiveTracks();
+        bool allOn = ! rows.empty();
+        for (const auto& r : rows)
+            allOn = allOn && r.previewOn;
+        proc.setAllPreviews (! allOn);
+        repaint();
+    };
+    addAndMakeVisible (allButton);
+}
+
+void TrackTable::resized()
+{
+    allButton.setBounds (getLocalBounds().reduced (16, 10).removeFromTop (24).removeFromRight (120).reduced (0, 1));
+}
+
+void TrackTable::mouseDown (const juce::MouseEvent& e)
+{
+    for (const auto& h : hits)
+        if (h.area.expanded (3.0f).contains (e.position))
+        {
+            proc.setTrackPreview (h.id, ! h.on);
+            repaint();
+            return;
+        }
+}
 
 void TrackTable::update()
 {
+    const auto rows = proc.getLiveTracks();
+    bool allOn = ! rows.empty();
+    for (const auto& r : rows)
+        allOn = allOn && r.previewOn;
+    allButton.setButtonText (allOn ? "ALL PREVIEWS: ON" : "ALL PREVIEWS: OFF");
+    allButton.setColour (juce::TextButton::buttonColourId, allOn ? cyan.withAlpha (0.4f) : cyan.withAlpha (0.12f));
+    allButton.setEnabled (! rows.empty());
     repaint();
 }
 
@@ -475,7 +513,7 @@ void TrackTable::paint (juce::Graphics& g)
     g.drawText ("TRACKS", header, juce::Justification::centredLeft);
     g.setFont (font (9.5f, true));
     g.drawText ("LEVEL VS MIX  /  TARGET", header.withTrimmedLeft (150), juce::Justification::centredLeft);
-    g.drawText ("ADVICE", header, juce::Justification::centredRight);
+    hits.clear();
 
     const auto rows = proc.getLiveTracks();
     if (rows.empty())
@@ -509,6 +547,20 @@ void TrackTable::paint (juce::Graphics& g)
         g.setColour (textDim);
         g.setFont (font (9.5f, true));
         g.drawText (juce::String (instrumentName ((int) r.instrument)).toUpperCase(), nameArea, juce::Justification::topLeft);
+
+        // Botoncito P: PREVIEW de esa pista (encendido = activo)
+        {
+            auto pArea = inner.removeFromRight (26).toFloat().withSizeKeepingCentre (20.0f, 20.0f);
+            g.setColour (r.previewOn ? cyan : panelHi.brighter (0.15f));
+            g.fillEllipse (pArea);
+            g.setColour (r.previewOn ? cyan.withAlpha (0.35f) : outline);
+            g.drawEllipse (pArea.expanded (r.previewOn ? 2.0f : 0.5f), r.previewOn ? 2.0f : 1.0f);
+            g.setColour (r.previewOn ? bgBottom : textDim);
+            g.setFont (font (10.0f, true));
+            g.drawText ("P", pArea, juce::Justification::centred);
+            hits.push_back ({ pArea, r.id, r.previewOn });
+            inner.removeFromRight (6);
+        }
 
         auto advice = inner.removeFromRight (90);
         auto bar = inner.reduced (6, rowH / 2 - 4);

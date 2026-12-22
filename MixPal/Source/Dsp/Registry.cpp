@@ -40,6 +40,8 @@ Slot* Registry::claim (std::uint64_t id) noexcept
         if (s.id.compare_exchange_strong (expected, id, std::memory_order_acq_rel))
         {
             s.momentaryLufs.store (-120.0f);
+            s.previewOn.store (0);
+            s.previewRequest.store (-1);
             for (auto& b : s.bandPower) b.store (0.0f);
             for (auto& k : s.keyLevel) k.store (-120.0f);
             for (auto& k : s.keyRef) k.store (-120.0f);

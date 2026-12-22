@@ -544,12 +544,28 @@ std::vector<MixPalProcessor::TrackRow> MixPalProcessor::getLiveTracks() const
         r.colour = juce::Colour (s->colour.load());
         r.instrument = (Instrument) s->instrument.load();
         r.liveLufs = s->momentaryLufs.load();
+        r.previewOn = s->previewOn.load() != 0;
         for (const auto& t : report.tracks)
             if (t.id == r.id)
                 r.level = t.level;
         rows.push_back (r);
     }
     return rows;
+}
+
+void MixPalProcessor::setTrackPreview (std::uint64_t trackId, bool on)
+{
+    if (auto* s = Registry::instance().find (trackId))
+    {
+        s->previewRequest.store (on ? 1 : 0);
+        s->previewOn.store (on ? 1 : 0);      // se ve al instante; la pista lo confirma en su próximo tick
+    }
+}
+
+void MixPalProcessor::setAllPreviews (bool on)
+{
+    for (const auto& t : getLiveTracks())
+        setTrackPreview (t.id, on);
 }
 
 int MixPalProcessor::getLiveTrackCount() const
@@ -921,6 +937,15 @@ void MixPalProcessor::timerCallback()
 
         if (collector.isDone())
             finishListening();
+
+        // PREVIEW controlado desde el HUB
+        if (slot != nullptr)
+        {
+            const int req = slot->previewRequest.exchange (-1);
+            if (req >= 0)
+                setParam ("active", req > 0 ? 1.0f : 0.0f);
+            slot->previewOn.store (activeParam->load() > 0.5f ? 1 : 0);
+        }
 
         // ¿Llegaron consejos nuevos del HUB?
         if (slot != nullptr && slot->adviceVersion.load() != seenAdviceVersion)

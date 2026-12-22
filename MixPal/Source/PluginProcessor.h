@@ -102,6 +102,7 @@ public:
         juce::Colour colour;
         mixpal::Instrument instrument = mixpal::Instrument::Other;
         float liveLufs = -120.0f;
+        bool previewOn = false;
         mixpal::LevelAdvice level;
     };
     struct ConflictRow
@@ -122,6 +123,8 @@ public:
     };
     const HubReport& getReport() const { return report; }
     std::vector<TrackRow> getLiveTracks() const;
+    void setTrackPreview (std::uint64_t trackId, bool on);   // desde el HUB
+    void setAllPreviews (bool on);
 
     // Objetivo de comparación (estilo o referencia) en dB por banda
     std::array<float, mixpal::kNumBands> targetCurve() const;
