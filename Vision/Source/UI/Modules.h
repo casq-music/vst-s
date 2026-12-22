@@ -220,7 +220,7 @@ private:
     juce::Image front, back;
     int scene = starburst;
     double sceneTime = 0.0, sceneLength = 30.0, time = 0.0, sinceBeat = 1.0, labelTime = 0.0;
-    float frameScale = 1.0f, bass = 0, mid = 0, high = 0, bassAvg = 0, beat = 0, level = 0, levelSlow = 0, hue = 0, rot = 0;
+    float frameScale = 1.0f, ringTimer = 0.0f, bass = 0, mid = 0, high = 0, bassAvg = 0, beat = 0, level = 0, levelSlow = 0, hue = 0, rot = 0;
     std::array<float, 48> bandsNow {};
     std::vector<float> wave, waveR;
 

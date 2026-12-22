@@ -33,8 +33,50 @@ on:
         description: 'Version para publicar como Release (ej. v1.1.0). Vacio = solo compilar'
         required: false
         default: ''
+      plugins:
+        description: 'Plugins a compilar separados por coma (ej. Balance,Vision). Vacio = todos'
+        required: false
+        default: ''
 
 jobs:
+  # Decide qué plugins compilar: en un push, solo los que cambiaron (si cambia Common o el
+  # workflow, todos); a mano, los indicados en "plugins" (vacío = todos). Un Release compila todos.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.pick.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          WANTED: ${{ inputs.plugins }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          ALL="Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision"
+          PICK=""
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$' && git cat-file -e "$BEFORE" 2>/dev/null; then
+            CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            if echo "$CHANGED" | grep -qE '^(Common/|\.github/)'; then
+              PICK="$ALL"
+            else
+              for P in $ALL; do
+                echo "$CHANGED" | grep -q "^$P/" && PICK="$PICK $P"
+              done
+            fi
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ -n "$WANTED" ] && [ -z "$RELEASE" ]; then
+            PICK=$(echo "$WANTED" | tr ',' ' ')
+          else
+            PICK="$ALL"
+          fi
+          [ -z "$(echo $PICK)" ] && PICK="$ALL"
+          JSON=$(printf '%s\n' $PICK | jq -R . | jq -sc .)
+          echo "Plugins: $JSON"
+          echo "plugins=$JSON" >> "$GITHUB_OUTPUT"
+
   # Prueba rápida del motor de audio de Crystals (sin JUCE): mide afinación, caída,
   # estabilidad con parámetros extremos, clics y uso de CPU.
   crystals-dsp-test:
@@ -120,11 +162,12 @@ jobs:
 
   build-windows:
     name: build-windows (${{ matrix.plugin }})
+    needs: plan
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal, Vision]
+        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
 
     defaults:
       run:
@@ -150,14 +193,25 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      # Balance también se entrega como aplicación (corrige fuera de Ableton)
+      - name: Guardar la app de Balance
+        if: matrix.plugin == 'Balance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Balance-App-Windows-v1.1.0
+          path: Balance/build/Balance_artefacts/Release/Standalone/Balance.exe
+          if-no-files-found: error
+          retention-days: 90
+
   # Version para Mac: binario universal (Apple Silicon + Intel), firmado ad-hoc.
   # Se comprime con ditto para que el .vst3 conserve permisos y estructura de bundle.
   build-macos:
+    needs: plan
     runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal, Vision]
+        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
 
     defaults:
       run:

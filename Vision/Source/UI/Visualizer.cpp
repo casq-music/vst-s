@@ -132,7 +132,7 @@ void VisualizerModule::update (Engine& e)
         switch (scene)
         {
             case starburst:    zoom = 1.035f + bass * 0.04f; spin = 0.012f + mid * 0.02f; decay = 0.86f; break;
-            case tunnel:       zoom = 1.06f + bass * 0.07f;  spin = 0.02f * std::sin ((float) time * 0.4f) + mid * 0.03f; decay = 0.90f; break;
+            case tunnel:       zoom = 1.05f + bass * 0.05f;  spin = 0.02f * std::sin ((float) time * 0.4f) + mid * 0.03f; decay = 0.95f; break;
             case ribbons:      zoom = 1.012f + bass * 0.02f; spin = 0.035f + high * 0.03f; decay = 0.93f; break;
             case kaleidoscope: zoom = 0.975f - bass * 0.02f; spin = -0.015f - mid * 0.02f; decay = 0.88f; break;
             case fountain:     zoom = 1.008f; spin = 0.0f; dy = -1.6f * (h / 200.0f); decay = 0.90f; break;
@@ -140,15 +140,32 @@ void VisualizerModule::update (Engine& e)
         }
         decay = std::pow (decay, dt * 60.0f);
         const auto t = juce::AffineTransform::translation (-cx, -cy).scaled (zoom).rotated (spin).translated (cx, cy + dy);
-        g.setOpacity (decay);
         g.drawImageTransformed (front, t, false);
-        g.setOpacity (1.0f);
+
+        // Apagado manual: multiplicar y restar un poco, para que la estela llegue a negro de verdad
+        // (con solo opacidad, los valores bajos se redondean y queda una neblina gris)
+        {
+            juce::Image::BitmapData bd (back, juce::Image::BitmapData::readWrite);
+            const int k = (int) (decay * 256.0f);
+            for (int y = 0; y < bd.height; ++y)
+            {
+                auto* px = reinterpret_cast<juce::PixelARGB*> (bd.getLinePointer (y));
+                for (int x = 0; x < bd.width; ++x)
+                {
+                    auto& p = px[x];
+                    auto f = [k] (int v) { return (juce::uint8) juce::jmax (0, ((v * k) >> 8) - 2); };
+                    p.setARGB (255, f (p.getRed()), f (p.getGreen()), f (p.getBlue()));
+                }
+            }
+        }
 
         drawScene (g, (float) w, (float) h);
 
         if (beat > 0.05f)
         {
-            juce::ColourGradient flash (white.withAlpha (0.22f * beat), cx, cy, juce::Colours::transparentWhite, cx + w * 0.6f, cy, true);
+            // Destello del color actual (no blanco: sobre la estela se volvería una neblina gris)
+            const auto fc = cycle (0.2f, 1.3f);
+            juce::ColourGradient flash (fc.withAlpha ((scene == tunnel ? 0.05f : 0.14f) * beat), cx, cy, fc.withAlpha (0.0f), cx + w * 0.2f, cy, true);
             g.setGradientFill (flash);
             g.fillRect (0, 0, w, h);
         }
@@ -191,9 +208,13 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
         }
         case tunnel:
         {
-            // Anillo pequeño en el centro: la realimentación lo agranda hacia afuera
-            const float r0 = R * (0.05f + bass * 0.08f);
-            const float thick = 1.5f + bass * 6.0f + beat * 4.0f;
+            // Anillos que nacen en el centro cada tanto (y en cada golpe): la realimentación los agranda
+            ringTimer += frameScale / 60.0f;
+            if (ringTimer < 0.09f - mid * 0.04f && beat < 0.95f)
+                break;
+            ringTimer = 0.0f;
+            const float r0 = R * (0.04f + bass * 0.05f);
+            const float thick = 1.0f + bass * 2.5f + beat * 2.5f;
             const int sides = 6 + (int) (high * 10.0f);
             juce::Path p;
             for (int k = 0; k <= sides; ++k)
