@@ -608,9 +608,51 @@ juce::String MixPalProcessor::targetName() const
 
 void MixPalProcessor::applyStyleSuggestion (int genre, int style)
 {
+    appliedGenre = genre;
+    appliedStyle = style;
     setParam ("genre", (float) genre);
     setParam ("style", (float) style);
     setParam ("compare", 0.0f);
+}
+
+void MixPalProcessor::usePreferredStyle()
+{
+    usingHeard = false;
+    applyStyleSuggestion (preferredGenre, preferredStyle);
+}
+
+void MixPalProcessor::useHeardStyle()
+{
+    if (! hasHeardStyle())
+        return;
+    usingHeard = true;
+    applyStyleSuggestion (report.styles.front().genre, report.styles.front().style);
+}
+
+juce::String MixPalProcessor::preferredStyleName() const
+{
+    return juce::String (genreName (preferredGenre)) + " / " + styleName (preferredGenre, preferredStyle);
+}
+
+juce::String MixPalProcessor::heardStyleName() const
+{
+    if (! hasHeardStyle())
+        return {};
+    const auto& s = report.styles.front();
+    return juce::String (genreName (s.genre)) + " / " + styleName (s.genre, s.style);
+}
+
+// Si el usuario cambia las cajas a mano, eso pasa a ser su estilo preferido
+void MixPalProcessor::trackManualStyleChanges()
+{
+    const int g = (int) genreParam->load(), s = (int) styleParam->load();
+    if (g == appliedGenre && s == appliedStyle)
+        return;
+    appliedGenre = g;
+    appliedStyle = s;
+    preferredGenre = g;
+    preferredStyle = s;
+    usingHeard = false;
 }
 
 float MixPalProcessor::mixAnalysisProgress() const noexcept
@@ -908,6 +950,8 @@ void MixPalProcessor::timerCallback()
         reg.hubGenre.store ((int) genreParam->load());
         reg.hubStyle.store ((int) styleParam->load());
 
+        trackManualStyleChanges();
+
         // Si cambias el estilo o la referencia, las recomendaciones se adaptan solas
         if (analysisAvailable && ! mixAnalysing && currentTargetKey() != recommendationKey)
             buildRecommendations (true);
@@ -999,6 +1043,8 @@ void MixPalProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::ValueTree extra ("MIXPAL");
     extra.setProperty ("id", juce::String ((juce::int64) instanceId), nullptr);
     extra.setProperty ("trim", trimDb.load(), nullptr);
+    extra.setProperty ("prefGenre", preferredGenre, nullptr);
+    extra.setProperty ("prefStyle", preferredStyle, nullptr);
     extra.setProperty ("detected", detected, nullptr);
     extra.setProperty ("detInst", (int) detection.instrument, nullptr);
     extra.setProperty ("detConf", detection.confidence, nullptr);
@@ -1060,6 +1106,8 @@ void MixPalProcessor::setStateInformation (const void* data, int sizeInBytes)
             }
         }
         trimDb.store ((float) extra.getProperty ("trim", 0.0f));
+        preferredGenre = (int) extra.getProperty ("prefGenre", 0);
+        preferredStyle = (int) extra.getProperty ("prefStyle", 1);
         detected = (bool) extra.getProperty ("detected", false);
         detection.instrument = (Instrument) (int) extra.getProperty ("detInst", 10);
         detection.confidence = (float) extra.getProperty ("detConf", 0.0f);
@@ -1094,6 +1142,9 @@ void MixPalProcessor::setStateInformation (const void* data, int sizeInBytes)
         state.removeChild (extra, nullptr);
     }
     apvts.replaceState (state);
+    appliedGenre = (int) genreParam->load();
+    appliedStyle = (int) styleParam->load();
+    usingHeard = ! (appliedGenre == preferredGenre && appliedStyle == preferredStyle);
 }
 
 //==============================================================================

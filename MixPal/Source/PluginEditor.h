@@ -49,7 +49,8 @@ private:
     // HUB
     juce::ComboBox genreBox, styleBox, compareBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> genreAttachment, compareAttachment;
-    juce::TextButton analyzeButton { "ANALYZE MIX" }, loadRefButton { "LOAD REFERENCE" }, useStyleButton { "USE" };
+    juce::TextButton analyzeButton { "ANALYZE MIX" }, loadRefButton { "LOAD REF" };
+    juce::TextButton myStyleButton { "MY STYLE" }, heardStyleButton { "HEARD" };
     mixpal::ui::TrackTable trackTable;
     mixpal::ui::TextPanel mixAdvice { "MIX ADVICE" }, masterPanel { "MASTER (PROCESSED HERE)" };
     mixpal::ui::LabelledKnob monoKnob, widthKnob, driveKnob, ceilingKnob;

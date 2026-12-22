@@ -135,14 +135,12 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
     loadRefButton.setTooltip ("Load a finished song you like: MixPal compares your mix against it (up to 3).");
     addAndMakeVisible (loadRefButton);
 
-    styleButton (useStyleButton, cyan);
-    useStyleButton.onClick = [this]
-    {
-        const auto& styles = proc.getReport().styles;
-        if (! styles.empty())
-            proc.applyStyleSuggestion (styles.front().genre, styles.front().style);
-    };
-    addAndMakeVisible (useStyleButton);
+    styleButton (myStyleButton, cyan);
+    styleButton (heardStyleButton, violet);
+    myStyleButton.onClick = [this] { proc.usePreferredStyle(); };
+    heardStyleButton.onClick = [this] { proc.useHeardStyle(); };
+    addAndMakeVisible (myStyleButton);
+    addAndMakeVisible (heardStyleButton);
 
     addAndMakeVisible (trackTable);
     mixAdvice.setEmptyText ("Play the drop and press ANALYZE MIX.\n\nYou'll get: level of each track vs the style, clashes between "
@@ -194,7 +192,7 @@ void MixPalEditor::setModeVisibility()
                                                                         &hpfButton, &unmaskKnob, &recommendations, &warmthKnob })
         c->setVisible (! hub);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &genreBox, &styleBox, &compareBox, &analyzeButton, &loadRefButton,
-                                                                        &useStyleButton, &trackTable, &mixAdvice, &masterPanel,
+                                                                        &myStyleButton, &heardStyleButton, &trackTable, &mixAdvice, &masterPanel,
                                                                         &monoKnob, &widthKnob, &driveKnob, &ceilingKnob, &monoButton,
                                                                         &limButton })
         c->setVisible (hub);
@@ -237,8 +235,10 @@ void MixPalEditor::updateTexts()
         if (! rep.styles.empty())
         {
             const auto& s = rep.styles.front();
-            advice.push_back ("Sounds like: " + juce::String (mixpal::genreName (s.genre)) + " / " + mixpal::styleName (s.genre, s.style)
-                              + " (" + juce::String ((int) std::lround (s.score * 100.0f)) + "% match). USE switches to it; any style you pick updates all the advice.");
+            advice.push_back ("Heard: " + juce::String (mixpal::genreName (s.genre)) + " / " + mixpal::styleName (s.genre, s.style)
+                              + " (" + juce::String ((int) std::lround (s.score * 100.0f)) + "% match). Using "
+                              + (proc.isUsingHeardStyle() ? "HEARD" : "MY STYLE (" + proc.preferredStyleName() + ")")
+                              + " - switch with the buttons above.");
             ++highlight;
         }
         for (const auto& c : rep.conflicts)
@@ -277,8 +277,15 @@ void MixPalEditor::updateTexts()
         analyzeButton.setButtonText ("STOP (" + juce::String ((int) (proc.mixAnalysisProgress() * 100.0f)) + "%)");
     else
         analyzeButton.setButtonText ("ANALYZE MIX");
-    useStyleButton.setEnabled (rep.valid && ! rep.styles.empty());
-    loadRefButton.setButtonText (proc.isLoadingReference() ? "LOADING..." : "LOAD REFERENCE");
+    // MY STYLE / HEARD: el que se usa queda encendido (y es el que muestran las cajas de la izquierda)
+    const bool heard = proc.isUsingHeardStyle();
+    myStyleButton.setToggleState (! heard, juce::dontSendNotification);
+    heardStyleButton.setToggleState (heard, juce::dontSendNotification);
+    heardStyleButton.setEnabled (proc.hasHeardStyle());
+    myStyleButton.setTooltip ("Use your own style: " + proc.preferredStyleName());
+    heardStyleButton.setTooltip (proc.hasHeardStyle() ? "Use the style MixPal heard: " + proc.heardStyleName()
+                                                      : "Press ANALYZE MIX first: MixPal detects what your mix sounds like.");
+    loadRefButton.setButtonText (proc.isLoadingReference() ? "LOADING..." : "LOAD REF");
 
     // Nombres de las referencias cargadas en el menú de comparación
     const auto& refs = proc.getReferences();
@@ -428,16 +435,17 @@ void MixPalEditor::layoutHub (juce::Rectangle<int> area)
     auto bar = area.removeFromTop (32);
     genreBox.setBounds (bar.removeFromLeft (150).reduced (0, 2));
     bar.removeFromLeft (8);
-    styleBox.setBounds (bar.removeFromLeft (170).reduced (0, 2));
+    styleBox.setBounds (bar.removeFromLeft (160).reduced (0, 2));
     bar.removeFromLeft (8);
-    compareBox.setBounds (bar.removeFromLeft (190).reduced (0, 2));
+    compareBox.setBounds (bar.removeFromLeft (170).reduced (0, 2));
     bar.removeFromLeft (8);
-    loadRefButton.setBounds (bar.removeFromLeft (140));
+    loadRefButton.setBounds (bar.removeFromLeft (120));
     activeButton.setBounds (bar.removeFromRight (110).reduced (0, 4));
     bar.removeFromRight (10);
     analyzeButton.setBounds (bar.removeFromRight (150));
     bar.removeFromRight (8);
-    useStyleButton.setBounds (bar.removeFromRight (60));
+    heardStyleButton.setBounds (bar.removeFromRight (64));
+    myStyleButton.setBounds (bar.removeFromRight (78));
 
     area.removeFromTop (10);
     auto left = area.removeFromLeft (400);

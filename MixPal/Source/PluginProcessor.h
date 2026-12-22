@@ -139,6 +139,14 @@ public:
     juce::String getAudioWildcard() const { return formats.getWildcardForAllFormats(); }
 
     void applyStyleSuggestion (int genre, int style);
+
+    // Estilo usado: el preferido (elegido por ti) o el escuchado (detectado en ANALYZE MIX)
+    void usePreferredStyle();
+    void useHeardStyle();
+    bool isUsingHeardStyle() const noexcept { return usingHeard; }
+    bool hasHeardStyle() const noexcept { return report.valid && ! report.styles.empty(); }
+    juce::String preferredStyleName() const;
+    juce::String heardStyleName() const;
     bool isMatchingLoudness() const noexcept { return loudnessMatching; }
 
     static juce::StringArray instrumentChoices();
@@ -212,6 +220,10 @@ private:
     mixpal::MixCapture mixCapture;
     HubReport report;
     bool analysisAvailable = false;
+    int preferredGenre = 0, preferredStyle = 1;
+    int appliedGenre = -1, appliedStyle = -1;
+    bool usingHeard = false;
+    void trackManualStyleChanges();
     std::array<float, mixpal::kNumBands> analysedMixBands {};
     mixpal::ListenResult mixListen;
     float mixWidth = 0.0f;
