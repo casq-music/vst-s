@@ -38,6 +38,8 @@ target_sources(CrystalsLink
         Source/UI/Theme.h
         Source/UI/CrystalsLookAndFeel.cpp
         Source/UI/CrystalsLookAndFeel.h
+        Source/UI/Widgets.cpp
+        Source/UI/Widgets.h
         ../Common/CrystalsLink.h)
 
 target_include_directories(CrystalsLink PRIVATE Source ../Common)

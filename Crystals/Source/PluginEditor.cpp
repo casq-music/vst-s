@@ -5,7 +5,7 @@ using namespace crystals::ui;
 
 namespace
 {
-    constexpr int kWidth = 980;
+    constexpr int kWidth = 1040;
     constexpr int kHeight = 664;
 
     const char* const kNoteLabels[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -23,6 +23,7 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
       shiftKnob  (p.apvts, "shift",  "Shift",  "st", 2),
       driftKnob  (p.apvts, "drift",  "Drift",  "%",  0),
       tiltKnob   (p.apvts, "tilt",   "Tilt",   "%",  0),
+      glideKnob  (p.apvts, "glide",  "Glide",  "s",  2),
       outKnob    (p.apvts, "out",    "Out",    "dB", 1),
       presetBar  (p.presetManager),
       rangeBar   (*p.apvts.getParameter ("low"), *p.apvts.getParameter ("high"))
@@ -32,7 +33,7 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
     addAndMakeVisible (spectrum);
     addAndMakeVisible (presetBar);
 
-    for (auto* knob : { &depthKnob, &decayKnob, &spreadKnob, &shiftKnob, &driftKnob, &tiltKnob, &outKnob })
+    for (auto* knob : { &depthKnob, &decayKnob, &spreadKnob, &shiftKnob, &driftKnob, &tiltKnob, &glideKnob, &outKnob })
         addAndMakeVisible (*knob);
 
     addAndMakeVisible (rangeBar);
@@ -201,7 +202,7 @@ void CrystalsEditor::resized()
     // Tres paneles inferiores
     leftPanel  = area.removeFromLeft (280);
     area.removeFromLeft (12);
-    rightPanel = area.removeFromRight (270);
+    rightPanel = area.removeFromRight (330);
     area.removeFromRight (12);
     midPanel   = area;
 
@@ -265,9 +266,10 @@ void CrystalsEditor::resized()
         rangeBar.setBounds (inner.removeFromBottom (50));
         inner.removeFromBottom (4);
 
-        const int w = inner.getWidth() / 3;
+        const int w = inner.getWidth() / 4;
         shiftKnob.setBounds (inner.removeFromLeft (w));
         driftKnob.setBounds (inner.removeFromLeft (w));
-        tiltKnob.setBounds (inner);
+        tiltKnob.setBounds (inner.removeFromLeft (w));
+        glideKnob.setBounds (inner);
     }
 }

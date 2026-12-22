@@ -8,6 +8,8 @@ Crystals Link fixes that:
 3. In **Crystals**, turn **MIDI** on and choose the same **Link** channel.
 4. Play or use a MIDI clip: the notes become Crystals' resonator notes (the last chord stays until you play another).
 
+**Glide**: the knob is shared with Crystals' Glide (TUNING): move either one and both change.
+
 The window shows the notes being sent and whether a Crystals is listening on that channel.
 Several Crystals can listen to different channels.
 

@@ -9,10 +9,11 @@
 
 // Crystals Link: se carga como instrumento en una pista MIDI de Live (no suena).
 // Toma las notas que recibe y se las pasa a Crystals por el canal elegido (1..8).
-class CrystalsLinkProcessor : public juce::AudioProcessor
+class CrystalsLinkProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     CrystalsLinkProcessor();
+    ~CrystalsLinkProcessor() override { stopTimer(); }
 
     void prepareToPlay (double, int) override {}
     void releaseResources() override {}
@@ -50,6 +51,10 @@ private:
     std::array<bool, 128> held {};
     std::atomic<std::uint16_t> heldMask { 0 }, latchedMask { 0 };
     int lastChannel = -1;
+    std::atomic<float>* glideParam = nullptr;
+    casq::GlideSync glideSync;
+    int glideSyncChannel = -1;
+    void timerCallback() override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CrystalsLinkProcessor)
 };

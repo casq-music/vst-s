@@ -32,7 +32,7 @@ private:
     crystals::ui::SpectrumView spectrum;
 
     crystals::ui::LabelledKnob depthKnob, decayKnob, spreadKnob;
-    crystals::ui::LabelledKnob shiftKnob, driftKnob, tiltKnob;
+    crystals::ui::LabelledKnob shiftKnob, driftKnob, tiltKnob, glideKnob;
     crystals::ui::LabelledKnob outKnob;
     casq::PresetBar presetBar;
     crystals::ui::RangeBar rangeBar;

@@ -5,10 +5,33 @@ CrystalsLinkProcessor::CrystalsLinkProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "CrystalsLinkState",
              { std::make_unique<juce::AudioParameterChoice> (
-                 juce::ParameterID { "channel", 1 }, "Link Channel",
-                 juce::StringArray { "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 0) })
+                   juce::ParameterID { "channel", 1 }, "Link Channel",
+                   juce::StringArray { "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 0),
+               std::make_unique<juce::AudioParameterFloat> (
+                   juce::ParameterID { "glide", 1 }, "Glide",
+                   [] { juce::NormalisableRange<float> r (0.0f, 2.0f, 0.001f); r.setSkewForCentre (0.25f); return r; }(), 0.0f) })
 {
     channelParam = apvts.getRawParameterValue ("channel");
+    glideParam = apvts.getRawParameterValue ("glide");
+    startTimerHz (15);
+}
+
+// El glide es el mismo que el de Crystals: el último que se movió manda
+void CrystalsLinkProcessor::timerCallback()
+{
+    const int channel = getChannel();
+    auto* link = casq::CrystalsLink::instance().channel (channel);
+    if (link == nullptr)
+        return;
+    if (channel != glideSyncChannel)
+    {
+        glideSync = {};
+        glideSyncChannel = channel;
+    }
+    const float v = glideSync.update (*link, glideParam->load(), casq::CrystalsLink::isRecent (link->listenerBeat.load()));
+    if (v >= 0.0f)
+        if (auto* p = apvts.getParameter ("glide"))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
 }
 
 bool CrystalsLinkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const

@@ -56,6 +56,8 @@ CrystalsProcessor::CrystalsProcessor()
     typeParam   = apvts.getRawParameterValue ("type");
     midiParam   = apvts.getRawParameterValue ("midi");
     linkParam   = apvts.getRawParameterValue ("link");
+    glideParam  = apvts.getRawParameterValue ("glide");
+    startTimerHz (15);
 
     for (int i = 0; i < 12; ++i)
         noteParams[(size_t) i] = apvts.getRawParameterValue ("n" + juce::String (i));
@@ -94,6 +96,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout CrystalsProcessor::createPar
         ParameterID { "drift", 1 }, "Drift",
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 25.0f,
         juce::AudioParameterFloatAttributes().withLabel ("%")));
+
+    // Glide: al cambiar de notas, las nuevas se deslizan desde las anteriores (se comparte con Crystals Link)
+    {
+        NormalisableRange<float> r (0.0f, 2.0f, 0.001f);
+        r.setSkewForCentre (0.25f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide", r, 0.0f));
+    }
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
         ParameterID { "tilt", 1 }, "Tilt",
@@ -235,6 +244,27 @@ bool CrystalsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 }
 
 //==============================================================================
+// Mantiene el glide igual que el de Crystals Link (si se usa el modo MIDI con Link)
+void CrystalsProcessor::timerCallback()
+{
+    const int linkIndex = midiParam->load() > 0.5f ? (int) linkParam->load() : 0;
+    auto* link = casq::CrystalsLink::instance().channel (linkIndex);
+    if (link == nullptr)
+    {
+        glideSyncChannel = -1;
+        return;
+    }
+    if (linkIndex != glideSyncChannel)
+    {
+        glideSync = {};
+        glideSyncChannel = linkIndex;
+    }
+    const float v = glideSync.update (*link, glideParam->load(), casq::CrystalsLink::isRecent (link->senderBeat.load()));
+    if (v >= 0.0f)
+        if (auto* p = apvts.getParameter ("glide"))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+}
+
 bool CrystalsProcessor::isLinkSending() const noexcept
 {
     if (auto* link = casq::CrystalsLink::instance().channel ((int) linkParam->load()))
@@ -307,6 +337,7 @@ void CrystalsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     bp.decaySeconds    = decayParam->load();
     bp.shiftSemitones  = shiftParam->load();
     bp.drift           = driftParam->load() / 100.0f;
+    bp.glideSeconds    = glideParam->load();
     bp.spread          = spreadParam->load() / 100.0f;
     bp.tiltDbPerOctave = tiltParam->load() / 100.0f * 4.5f;
     bp.type            = (int) typeParam->load();

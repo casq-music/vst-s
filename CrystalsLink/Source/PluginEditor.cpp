@@ -9,15 +9,17 @@ namespace
     constexpr bool kSharp[12] = { false, true, false, true, false, false, true, false, true, false, true, false };
 }
 
-CrystalsLinkEditor::CrystalsLinkEditor (CrystalsLinkProcessor& p) : AudioProcessorEditor (&p), proc (p)
+CrystalsLinkEditor::CrystalsLinkEditor (CrystalsLinkProcessor& p)
+    : AudioProcessorEditor (&p), proc (p), glideKnob (p.apvts, "glide", "Glide", "s", 2)
 {
     setLookAndFeel (&lookAndFeel);
+    addAndMakeVisible (glideKnob);
     channelBox.addItemList ({ "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 1);
     channelBox.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (channelBox);
     channelAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "channel", channelBox);
 
-    setSize (520, 300);
+    setSize (560, 300);
     startTimerHz (30);
 }
 
@@ -113,7 +115,10 @@ void CrystalsLinkEditor::resized()
     headerArea = area.removeFromTop (50);
     channelBox.setBounds (headerArea.removeFromRight (110).withSizeKeepingCentre (110, 28));
     area.removeFromTop (16);
-    notesArea = area.removeFromTop (110);
+    auto row = area.removeFromTop (110);
+    glideKnob.setBounds (row.removeFromRight (84));
+    row.removeFromRight (10);
+    notesArea = row;
     area.removeFromTop (12);
     statusArea = area;
 }

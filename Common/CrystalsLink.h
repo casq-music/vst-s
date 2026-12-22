@@ -3,6 +3,8 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <memory>
 
@@ -22,7 +24,76 @@ struct LinkChannel
     std::atomic<std::uint32_t> sequence;    // cambia en cada nota nueva
     std::atomic<std::uint32_t> senderBeat;  // ms (reloj del sistema) del último aviso de Link
     std::atomic<std::uint32_t> listenerBeat;// ms del último Crystals que escuchó este canal
-    std::uint32_t reserved[3];
+    std::atomic<std::uint32_t> glideBits;   // glide en segundos (float guardado como bits)
+    std::atomic<std::uint32_t> glideSeq;    // cambia cada vez que alguien mueve el glide
+    std::uint32_t reserved[1];
+};
+
+// Mantiene el knob de glide igual en Crystals y en Link: el último que se movió manda.
+struct GlideSync
+{
+    float lastLocal = -1.0f;
+    std::uint32_t lastSeq = 0;
+    bool started = false;
+
+    // Devuelve el valor a poner en el knob local, o un valor negativo si no hay que cambiar nada.
+    float update (LinkChannel& ch, float local, bool otherSideAlive) noexcept
+    {
+        const auto seq = ch.glideSeq.load();
+        if (! started)
+        {
+            started = true;
+            lastLocal = local;
+            if (otherSideAlive && seq != 0)
+            {
+                lastSeq = seq;
+                const float remote = fromBits (ch.glideBits.load());
+                if (std::abs (remote - local) > 1.0e-4f)
+                {
+                    lastLocal = remote;
+                    return remote;
+                }
+                return -1.0f;
+            }
+            publish (ch, local);
+            return -1.0f;
+        }
+
+        if (seq != lastSeq)
+        {
+            lastSeq = seq;
+            const float remote = fromBits (ch.glideBits.load());
+            if (std::abs (remote - local) > 1.0e-4f)
+            {
+                lastLocal = remote;
+                return remote;
+            }
+            return -1.0f;
+        }
+
+        if (std::abs (local - lastLocal) > 1.0e-4f)
+        {
+            lastLocal = local;
+            publish (ch, local);
+        }
+        return -1.0f;
+    }
+
+private:
+    void publish (LinkChannel& ch, float value) noexcept
+    {
+        std::uint32_t bits;
+        std::memcpy (&bits, &value, sizeof (bits));
+        ch.glideBits.store (bits);
+        lastSeq = ch.glideSeq.fetch_add (1) + 1;
+    }
+
+    static float fromBits (std::uint32_t bits) noexcept
+    {
+        float v;
+        std::memcpy (&v, &bits, sizeof (v));
+        return v;
+    }
 };
 
 struct LinkBlock

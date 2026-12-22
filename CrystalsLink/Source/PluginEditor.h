@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "UI/CrystalsLookAndFeel.h"
+#include "UI/Widgets.h"
 
 // Ventana chica: canal, notas que se están enviando y si hay un Crystals escuchando.
 class CrystalsLinkEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -19,6 +20,7 @@ private:
     CrystalsLinkProcessor& proc;
     crystals::ui::CrystalsLookAndFeel lookAndFeel;
     juce::ComboBox channelBox;
+    crystals::ui::LabelledKnob glideKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> channelAttachment;
 
     juce::Rectangle<int> headerArea, notesArea, statusArea;

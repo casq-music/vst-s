@@ -39,7 +39,10 @@ Live no envía MIDI a los efectos de audio. Para tocar las notas de Crystals con
 4. Arma la pista MIDI o pon un clip: las notas que toques pasan a ser las notas del resonador
    (se queda con el último acorde hasta que toques otro).
 
-Puedes tener varios Crystals escuchando canales distintos. Fuera de Live (u otros programas que sí
+Puedes tener varios Crystals escuchando canales distintos.
+
+**Glide** (en TUNING, y también en Crystals Link): al cambiar de notas, cada nota nueva parte desde la
+nota anterior más cercana y se desliza a la suya. Moverlo en Crystals o en Link cambia ambos. Fuera de Live (u otros programas que sí
 mandan MIDI a efectos), el modo MIDI también recibe las notas directamente.
 
 ## Pruebas del motor de audio
