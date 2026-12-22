@@ -56,7 +56,7 @@ namespace
 //==============================================================================
 MirrorProcessor::MirrorProcessor()
     : AudioProcessor (BusesProperties()
-                          .withInput ("Input", juce::AudioChannelSet::stereo(), false)
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "MirrorState", createParameterLayout()),
@@ -334,12 +334,23 @@ void MirrorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     juce::ScopedNoDenormals noDenormals;
 
     // REC: graba la entrada de sidechain (antes de escribir la salida, que comparte el búfer)
+    // Se lee TODA entrada que mande el host (Live puede mandar el sidechain por el bus principal o el auxiliar)
     const int recState = recordState.load();
-    if ((recState == kRecArmed || recState == kRecRecording) && getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
+    const int inChans = juce::jmin (getTotalNumInputChannels(), buffer.getNumChannels());
     {
-        auto sc = getBusBuffer (buffer, true, 1);
-        const int chans = sc.getNumChannels();
-        if (chans > 0)
+        float peak = 0.0f;
+        for (int c = 0; c < inChans; ++c)
+            peak = juce::jmax (peak, buffer.getMagnitude (c, 0, buffer.getNumSamples()));
+        inputPeak.store (peak);
+        if (peak > 0.0001f)
+            inputSeenCounter.store (0);
+        else
+            inputSeenCounter.fetch_add (1);
+    }
+    if ((recState == kRecArmed || recState == kRecRecording) && inChans > 0)
+    {
+        juce::AudioBuffer<float> sc (buffer.getArrayOfWritePointers(), inChans, buffer.getNumSamples());
+        const int chans = inChans;
         {
             int state = recState;
             int pos = recordLength.load();
@@ -576,7 +587,13 @@ void MirrorProcessor::toggleRecording()
 
 bool MirrorProcessor::isSidechainConnected() const
 {
-    return getBusCount (true) > 1 && getBus (true, 1)->isEnabled();
+    return getTotalNumInputChannels() > 0;
+}
+
+bool MirrorProcessor::isInputArriving() const
+{
+    // ~1,5 s sin señal = no llega nada
+    return inputSeenCounter.load() < (int) (1.5 * currentRate / juce::jmax (1, getBlockSize()));
 }
 
 bool MirrorProcessor::takeFinishedRecording()

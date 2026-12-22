@@ -63,7 +63,8 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
     recButton.setColour (juce::TextButton::textColourOffId, text);
     recButton.onClick = [this]
     {
-        if (! audioProcessor.isSidechainConnected())
+        if (audioProcessor.getRecordState() == MirrorProcessor::kRecIdle && ! audioProcessor.isInputArriving()
+            && ! audioProcessor.isSidechainConnected())
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Mirror - REC",
                 "REC records what comes into Mirror's sidechain.\n\n"
@@ -166,7 +167,7 @@ void MirrorEditor::updateRecButton()
 {
     const int s = audioProcessor.getRecordState();
     if (s == MirrorProcessor::kRecArmed)
-        recButton.setButtonText ("WAITING...");
+        recButton.setButtonText (audioProcessor.isInputArriving() ? "WAITING..." : "NO INPUT");
     else if (s == MirrorProcessor::kRecRecording)
         recButton.setButtonText ("STOP  " + juce::String (audioProcessor.getRecordedSeconds(), 1) + " s");
     else

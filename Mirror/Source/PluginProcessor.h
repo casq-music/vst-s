@@ -62,6 +62,7 @@ public:
     int getRecordState() const noexcept { return recordState.load(); }
     double getRecordedSeconds() const noexcept { return recordLength.load() / currentRate; }
     bool isSidechainConnected() const;
+    bool isInputArriving() const;
     bool takeFinishedRecording();                       // true si hay una grabación lista para cargar
     void loadRecording (mirror::SourceType type);
     juce::String getAudioWildcard() const { return formats.getWildcardForAllFormats(); }
@@ -101,7 +102,8 @@ private:
     void loadAudio (std::vector<float> audio, double rate, const juce::String& key, mirror::SourceType type);
     double currentRate = 44100.0;
     std::vector<float> recordBuffer, pendingRecording;
-    std::atomic<int> recordState { kRecIdle }, recordLength { 0 };
+    std::atomic<int> recordState { kRecIdle }, recordLength { 0 }, inputSeenCounter { 1 << 20 };
+    std::atomic<float> inputPeak { 0.0f };
 
     // ---- Fuente (hilo de mensajes)
     std::vector<float> sourceAudio;
