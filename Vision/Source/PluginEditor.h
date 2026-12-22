@@ -1,0 +1,48 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "PresetBar.h"
+#include "UI/Engine.h"
+#include "UI/Modules.h"
+#include "UI/VisionLookAndFeel.h"
+
+#include <memory>
+
+// Ventana de Vision: barra superior (presets, módulos, calidad) y los módulos en grilla.
+// Doble clic en el título de un módulo = pantalla completa.
+class VisionEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit VisionEditor (VisionProcessor&);
+    ~VisionEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void timerCallback() override;
+    void layoutModules();
+    void toggleSolo (int index);
+    int currentQuality() const;
+
+    VisionProcessor& audioProcessor;
+    vision::ui::VisionLookAndFeel lookAndFeel;          // primero: se destruye al final
+
+    vision::ui::Engine engine;
+    casq::PresetBar presetBar;
+    juce::ComboBox qualityBox;
+    juce::OwnedArray<juce::ToggleButton> moduleButtons;
+    juce::OwnedArray<vision::ui::Module> modules;
+
+    using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    std::unique_ptr<ComboAttachment> qualityAttachment;
+    juce::OwnedArray<ButtonAttachment> buttonAttachments;
+
+    juce::Rectangle<int> headerArea, barArea, contentArea, qualityCaption;
+    int64_t layoutKey = -1;
+    int timerHz = 0;
+    double lastTime = 0.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VisionEditor)
+};

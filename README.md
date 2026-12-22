@@ -13,6 +13,7 @@ VST3 plugins built with JUCE and CMake.
 | [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
 | [Mirror](Mirror/) | Resynthesis synth: recreates any sample as a playable instrument |
 | [MixPal](MixPal/) | Mix assistant: recommends per-track EQ, compression and levels, detects clashes and processes the master *(in development)* |
+| [Vision](Vision/) | Audio analyzer with 9 modules: spectrum, spectrogram, vectorscope, loudness, meters and more *(in development)* |
 
 ## Features
 
@@ -63,6 +64,15 @@ VST3 plugins built with JUCE and CMake.
 - ADSR envelope with live graph, Voices (mono legato), Unison, Detune, Width, Glide, Velocity
 - The sample is saved inside your Live set
 - Factory presets, Init, and saving your own presets
+
+### Vision
+- 9 modules you can show together in a grid or one at a time in full screen: Spectrum, Spectrogram, Vectorscope, Loudness, Meters, Oscilloscope, Stereo Bands, Notes and an experimental Visualizer
+- Peak and RMS modes in the Spectrum, Spectrogram, Meters and Oscilloscope
+- EBU R128 loudness (momentary, short term, integrated, LRA, true peak, PLR) with streaming and club targets
+- Spectrogram with selectable detail, speed, range, scale and colour maps
+- Pitch, tuner and key detection for basses and vocals
+- Quality selector (Low to Ultra) to balance detail and CPU
+- CASQ colour palette with reactive glow on transients and peaks
 
 ## Download
 

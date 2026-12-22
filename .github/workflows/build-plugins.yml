@@ -14,6 +14,7 @@ on:
       - 'Apex/**'
       - 'Mirror/**'
       - 'MixPal/**'
+      - 'Vision/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
@@ -25,6 +26,7 @@ on:
       - 'Apex/**'
       - 'Mirror/**'
       - 'MixPal/**'
+      - 'Vision/**'
   workflow_dispatch:
     inputs:
       release:
@@ -104,13 +106,25 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
 
+  # Prueba del motor de Vision (sin JUCE): loudness EBU R128 (integrado, LRA, true peak),
+  # espectro estéreo, correlación por bandas, afinación, cromagrama, tonalidad y paleta.
+  vision-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor de analisis
+        working-directory: Vision
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
   build-windows:
     name: build-windows (${{ matrix.plugin }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal]
+        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal, Vision]
 
     defaults:
       run:
@@ -143,7 +157,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal]
+        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal, Vision]
 
     defaults:
       run:
@@ -197,7 +211,7 @@ jobs:
         run: |
           V="${{ inputs.release }}"
           mkdir -p release
-          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal; do
+          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision; do
             (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" *.vst3)
             cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
           done

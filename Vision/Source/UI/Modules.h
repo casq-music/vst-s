@@ -1,0 +1,232 @@
+#pragma once
+
+#include "Engine.h"
+#include "Theme.h"
+
+#include <array>
+#include <functional>
+#include <random>
+
+namespace vision::ui
+{
+
+//==============================================================================
+// Base de los módulos: panel con encabezado (nombre + botón de opciones "•••").
+// Doble clic en el encabezado = pantalla completa / volver a la grilla.
+class Module : public juce::Component
+{
+public:
+    Module (VisionProcessor& p, int index, juce::Colour accent, juce::StringArray optionIDs);
+
+    virtual void update (Engine& engine) = 0;           // una vez por cuadro (solo si está visible)
+    int getIndex() const noexcept { return moduleIndex; }
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+    std::function<void (int)> onToggleSolo;
+
+    static constexpr int kHeader = 22;
+
+protected:
+    virtual void paintContent (juce::Graphics&, juce::Rectangle<int> area) = 0;
+    virtual void addExtraMenuItems (juce::PopupMenu&) {}
+    virtual void handleExtraMenuItem (int) {}
+
+    juce::Rectangle<int> content() const { return getLocalBounds().withTrimmedTop (kHeader).reduced (6, 4); }
+    int choice (const char* id) const;
+    bool flag (const char* id) const { return choice (id) != 0; }
+
+    VisionProcessor& proc;
+    const int moduleIndex;
+    const juce::Colour accent;
+    juce::StringArray options;
+    juce::Rectangle<int> menuButton;
+
+private:
+    void showMenu();
+};
+
+//==============================================================================
+// Utilidades de dibujo
+float freqToNorm (float hz, float lo = 20.0f, float hi = 20000.0f);
+float normToFreq (float t, float lo = 20.0f, float hi = 20000.0f);
+void drawFreqGrid (juce::Graphics&, juce::Rectangle<float> area, bool labels);
+void glowStroke (juce::Graphics&, const juce::Path&, juce::Colour, float width, float glow);
+juce::ColourGradient frequencyGradient (float x0, float x1, float y, float alpha);
+juce::String dbText (float db, int decimals = 1);
+
+//==============================================================================
+class SpectrumModule : public Module
+{
+public:
+    explicit SpectrumModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+    void mapColumns (const std::vector<float>& power, std::vector<float>& out, bool peak) const;
+
+    struct Curve { std::vector<float> db, avg, hold, holdAge; };
+    void ballistics (Curve&, const std::vector<float>& fresh, bool peak, float dt);
+
+    Curve a, b;
+    std::vector<float> scratch, sum;
+    bool twoCurves = false;
+    int width = 0;
+    double fs = 48000.0;
+    int fftN = 0;
+    float flash = 0.0f, energyAvg = -100.0f;
+};
+
+//==============================================================================
+class SpectrogramModule : public Module
+{
+public:
+    explicit SpectrogramModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+    void writeColumn (const std::vector<float>& power, double fs, int fftSize);
+
+    juce::Image image;
+    int writeX = 0;
+    uint64_t nextAt = 0;
+    StereoSpectrum fft;
+    std::vector<float> bufL, bufR, acc;
+    std::array<uint32_t, 256> lut {};
+    int lutStyle = -1;
+    int lastRange = 80;
+};
+
+//==============================================================================
+class VectorscopeModule : public Module
+{
+public:
+    explicit VectorscopeModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    juce::Image image;
+    float gainPeak = 0.5f, correlation = 1.0f, sLL = 0, sRR = 0, sLR = 0, glow = 0.0f;
+};
+
+//==============================================================================
+class LoudnessModule : public Module
+{
+public:
+    explicit LoudnessModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+    void addExtraMenuItems (juce::PopupMenu&) override;
+    void handleExtraMenuItem (int) override;
+    float target() const;
+
+    std::vector<float> histM, histS;                 // 10 Hz
+    int histPos = 0, histCount = 0;
+    double tick = 0.0;
+    int seenResets = -1;
+    float valM = -120, valS = -120, valI = -120, lra = 0, tp = -120;
+};
+
+//==============================================================================
+class MetersModule : public Module
+{
+public:
+    explicit MetersModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    struct Meter { float peak = -120, rms = -120, hold = -120, holdAge = 0; double ms = 0; };
+    std::array<Meter, 4> meters;                      // L R M S
+    float tpL = -120, tpR = -120, tpHoldAge = 0;
+    float corr = 1.0f, balance = 0.0f;
+    double cLL = 0, cRR = 0, cLR = 0;
+};
+
+//==============================================================================
+class ScopeModule : public Module
+{
+public:
+    explicit ScopeModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    std::vector<float> l, r;
+    int shown = 0, start = 0;
+    float peak = 0.0f;
+};
+
+//==============================================================================
+class StereoBandsModule : public Module
+{
+public:
+    explicit StereoBandsModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    std::vector<StereoBand> bands;
+    std::vector<float> width, corr, level;
+};
+
+//==============================================================================
+class NotesModule : public Module
+{
+public:
+    explicit NotesModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    PitchDetector detector;
+    std::vector<float> mono, bufL, bufR;
+    std::array<float, 5> recent {};
+    int recentPos = 0;
+    float freq = 0.0f, cents = 0.0f, clarity = 0.0f, lostFor = 10.0f;
+    int note = -1;
+    std::array<float, 12> chromaFast {}, chromaSlow {};
+    KeyEstimate key;
+};
+
+//==============================================================================
+// Experimental: escenas tipo visualizador de Windows Media Player, que cambian al azar
+class VisualizerModule : public Module
+{
+public:
+    explicit VisualizerModule (VisionProcessor&);
+    void update (Engine&) override;
+
+private:
+    void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+    void pickScene (bool random);
+    void drawScene (juce::Graphics&, float w, float h);
+    juce::Colour cycle (float offset, float bright = 1.0f) const;
+
+    enum Scene { starburst = 0, tunnel, ribbons, kaleidoscope, fountain, numScenes };
+
+    juce::Image front, back;
+    int scene = starburst;
+    double sceneTime = 0.0, sceneLength = 30.0, time = 0.0, sinceBeat = 1.0, labelTime = 0.0;
+    float frameScale = 1.0f, bass = 0, mid = 0, high = 0, bassAvg = 0, beat = 0, level = 0, levelSlow = 0, hue = 0, rot = 0;
+    std::array<float, 48> bandsNow {};
+    std::vector<float> wave, waveR;
+
+    struct Particle { float x, y, vx, vy, life, size, hue; };
+    std::vector<Particle> particles;
+    std::mt19937 rng { 1234u };
+};
+
+} // namespace vision::ui
