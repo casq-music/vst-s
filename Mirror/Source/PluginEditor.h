@@ -22,6 +22,8 @@ private:
     void timerCallback() override;
     void chooseFile();
     void askTypeAndLoad (const juce::File& file);
+    void askType (const juce::String& name, std::function<void (mirror::SourceType)> onChosen);
+    void updateRecButton();
 
     MirrorProcessor& audioProcessor;
 
@@ -38,7 +40,7 @@ private:
     mirror::ui::LabelledKnob voicesKnob, unisonKnob, detuneKnob, widthKnob, glideKnob, velocityKnob;
     mirror::ui::LabelledKnob outKnob;
 
-    juce::TextButton loadButton { "LOAD SAMPLE" };
+    juce::TextButton loadButton { "LOAD SAMPLE" }, recButton { "REC" };
     juce::ComboBox typeBox, qualityBox, rootBox, loopBox;
     juce::ToggleButton flatButton { "FLAT" }, keepButton { "KEEP FORMANTS" };
 

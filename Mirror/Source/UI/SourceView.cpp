@@ -394,6 +394,43 @@ bool SourceView::isInterestedInFileDrag (const juce::StringArray& files)
     return false;
 }
 
+namespace
+{
+    // Rutas dentro de un texto arrastrado (una por línea, con o sin "file://")
+    juce::StringArray pathsInText (const juce::String& text)
+    {
+        juce::StringArray out;
+        for (auto line : juce::StringArray::fromLines (text))
+        {
+            line = line.trim().unquoted();
+            if (line.startsWithIgnoreCase ("file://"))
+                line = juce::URL::removeEscapeChars (line.fromFirstOccurrenceOf ("file://", false, true)).trimCharactersAtStart ("/");
+            if (line.isNotEmpty() && juce::File::isAbsolutePath (line))
+                out.add (line);
+            else if (line.isNotEmpty() && juce::File::isAbsolutePath ("/" + line))
+                out.add ("/" + line);
+        }
+        return out;
+    }
+}
+
+bool SourceView::isInterestedInTextDrag (const juce::String& text)
+{
+    for (const auto& p : pathsInText (text))
+        if (proc.canLoad (p))
+            return true;
+    return false;
+}
+
+void SourceView::textDropped (const juce::String& text, int x, int y)
+{
+    juce::StringArray files;
+    for (const auto& p : pathsInText (text))
+        if (juce::File (p).existsAsFile())
+            files.add (p);
+    filesDropped (files, x, y);
+}
+
 void SourceView::filesDropped (const juce::StringArray& files, int, int)
 {
     dragOver = false;

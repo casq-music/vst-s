@@ -17,7 +17,7 @@ namespace mirror::ui
 //  - Espectral: espectrograma.
 // Debajo, la forma de onda reflejada ("mirror"). Encima, inicio, loop y la posición de cada voz.
 // Se puede soltar un archivo de audio encima; arrastrar mueve el punto de inicio.
-class SourceView : public juce::Component, public juce::FileDragAndDropTarget
+class SourceView : public juce::Component, public juce::FileDragAndDropTarget, public juce::TextDragAndDropTarget
 {
 public:
     explicit SourceView (MirrorProcessor& processor);
@@ -37,6 +37,12 @@ public:
     void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; repaint(); }
     void fileDragExit (const juce::StringArray&) override { dragOver = false; repaint(); }
     void filesDropped (const juce::StringArray& files, int, int) override;
+
+    // Algunos programas arrastran la ruta del archivo como texto
+    bool isInterestedInTextDrag (const juce::String& text) override;
+    void textDragEnter (const juce::String&, int, int) override { dragOver = true; repaint(); }
+    void textDragExit (const juce::String&) override { dragOver = false; repaint(); }
+    void textDropped (const juce::String& text, int, int) override;
 
 private:
     void rebuildImage();

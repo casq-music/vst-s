@@ -16,6 +16,13 @@ When you load a sample (drag & drop it on the display, or **LOAD SAMPLE**), Mirr
 | Texture | Noise, ambience, risers, FX | Spectral with diffuse noise phases |
 
 Formats: WAV, AIFF, FLAC, MP3, OGG (and M4A on macOS). Up to 30 seconds are analysed.
+
+**REC (record from Live):** in Ableton, open Mirror's **Sidechain** section and choose the track you want in
+"Audio From" (e.g. your vocal). Press **REC**, play or sing: recording starts with the first sound and stops when
+you press again (max 30 s). Mirror then asks what kind of sound it is and recreates it. The recording is saved
+inside the Live set.
+
+Drag & drop also accepts files from Live's browser (e.g. *Current Project > Samples > Recorded*).
 The sample is stored inside your Live set, so the project opens the same even if the file is moved.
 
 ## Quality
