@@ -83,6 +83,11 @@ void VisionEditor::toggleSolo (int index)
 void VisionEditor::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
+
+    // Si el cuadro anterior costó mucho (análisis + dibujo), se espera más antes del próximo:
+    // Vision nunca usa más de ~35 % del hilo de la interfaz, así Ableton sigue respondiendo.
+    if (now - lastTime < minIntervalMs)
+        return;
     const double dt = (now - lastTime) * 0.001;
     lastTime = now;
 
@@ -101,6 +106,12 @@ void VisionEditor::timerCallback()
             m->update (engine);
             m->repaint();
         }
+
+    const double cost = (juce::Time::getMillisecondCounterHiRes() - now) + paintCostMs();
+    paintCostMs() = 0.0;
+    const double wanted = juce::jlimit (1000.0 / timerHz, 250.0, cost / 0.35);
+    minIntervalMs += (wanted - minIntervalMs) * (wanted > minIntervalMs ? 0.6 : 0.1);
+    minIntervalMs = juce::jmax (minIntervalMs, 1000.0 / timerHz - 2.0);
 }
 
 void VisionEditor::layoutModules()
@@ -177,19 +188,35 @@ void VisionEditor::paint (juce::Graphics& g)
     almond.quadraticTo (eye.getCentreX(), eye.getY() - 6, eye.getRight(), eye.getCentreY());
     almond.quadraticTo (eye.getCentreX(), eye.getBottom() + 6, eye.getX(), eye.getCentreY());
     almond.closeSubPath();
-    g.setColour (cyan.withAlpha (0.15f));
+    // Contorno blanco con un brillo suave
+    g.setColour (white.withAlpha (0.14f));
     g.strokePath (almond, juce::PathStrokeType (5.0f));
-    g.setColour (cyan);
-    g.strokePath (almond, juce::PathStrokeType (1.6f));
-    const auto iris = juce::Rectangle<float> (14, 14).withCentre (eye.getCentre());
-    juce::ColourGradient irisGrad (sky, iris.getX(), iris.getY(), pink, iris.getRight(), iris.getBottom(), false);
-    irisGrad.addColour (0.5, violet);
-    g.setGradientFill (irisGrad);
-    g.fillEllipse (iris);
-    g.setColour (bgBottom);
-    g.fillEllipse (iris.reduced (4.5f));
     g.setColour (white);
-    g.fillEllipse (iris.getX() + 3, iris.getY() + 3, 2.5f, 2.5f);
+    g.strokePath (almond, juce::PathStrokeType (1.6f));
+
+    // Iris: anillo de colores CASQ
+    const auto iris = juce::Rectangle<float> (15, 15).withCentre (eye.getCentre());
+    const uint32_t ring[] { vision::palette::sky, vision::palette::green, vision::palette::yellow, vision::palette::pink, vision::palette::violet };
+    for (int k = 0; k < 5; ++k)
+    {
+        juce::Path seg;
+        const float a0 = (float) k / 5.0f * juce::MathConstants<float>::twoPi, a1 = (float) (k + 1) / 5.0f * juce::MathConstants<float>::twoPi;
+        seg.addPieSegment (iris, a0, a1 + 0.02f, 0.0f);
+        juce::ColourGradient cg (juce::Colour (ring[k]), iris.getCentreX() + std::sin (a0) * 7.5f, iris.getCentreY() - std::cos (a0) * 7.5f,
+                                 juce::Colour (ring[(k + 1) % 5]), iris.getCentreX() + std::sin (a1) * 7.5f, iris.getCentreY() - std::cos (a1) * 7.5f, false);
+        g.setGradientFill (cg);
+        g.fillPath (seg);
+    }
+    // Pupila de colores (no negra) con un borde oscuro fino para separarla
+    const auto pupil = iris.reduced (4.2f);
+    g.setColour (bgBottom.withAlpha (0.7f));
+    g.drawEllipse (pupil.expanded (0.6f), 1.0f);
+    juce::ColourGradient pg (yellow, pupil.getCentreX(), pupil.getCentreY(), pink, pupil.getRight(), pupil.getCentreY(), true);
+    pg.addColour (0.6, juce::Colour (vision::palette::pink));
+    g.setGradientFill (pg);
+    g.fillEllipse (pupil);
+    g.setColour (white);
+    g.fillEllipse (iris.getX() + 3.0f, iris.getY() + 2.5f, 2.5f, 2.5f);
 
     g.setColour (text);
     g.setFont (font (22.0f, true));

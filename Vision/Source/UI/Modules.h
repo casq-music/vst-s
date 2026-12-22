@@ -49,6 +49,18 @@ private:
 };
 
 //==============================================================================
+// Tiempo de dibujo acumulado (ms) desde el último cuadro: el editor lo usa para bajar los cuadros
+// por segundo si dibujar cuesta mucho, y así nunca bloquear la interfaz del DAW.
+inline double& paintCostMs() { static double v = 0.0; return v; }
+
+// Imágenes que se escriben píxel a píxel en cada cuadro: siempre en memoria (no en la GPU),
+// si no, en Windows cada cuadro obliga a copiar la imagen de vuelta desde la tarjeta de video.
+inline juce::Image makeCpuImage (int w, int h)
+{
+    return juce::Image (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+}
+
+//==============================================================================
 // Utilidades de dibujo
 float freqToNorm (float hz, float lo = 20.0f, float hi = 20000.0f);
 float normToFreq (float t, float lo = 20.0f, float hi = 20000.0f);
@@ -224,7 +236,7 @@ private:
     std::array<float, 48> bandsNow {};
     std::vector<float> wave, waveR;
 
-    struct Particle { float x, y, vx, vy, life, size, hue; };
+    struct Particle { float x, y, vx, vy, life, size, hue, energy; };
     std::vector<Particle> particles;
     std::mt19937 rng { 1234u };
 };

@@ -42,7 +42,7 @@ private:
     juce::Rectangle<int> headerArea, barArea, contentArea, qualityCaption;
     int64_t layoutKey = -1;
     int timerHz = 0;
-    double lastTime = 0.0;
+    double lastTime = 0.0, minIntervalMs = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VisionEditor)
 };

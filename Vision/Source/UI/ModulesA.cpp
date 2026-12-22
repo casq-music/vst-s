@@ -20,6 +20,9 @@ int Module::choice (const char* id) const
 
 void Module::paint (juce::Graphics& g)
 {
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    struct Timing { double t; ~Timing() { paintCostMs() += juce::Time::getMillisecondCounterHiRes() - t; } } timing { t0 };
+
     const auto b = getLocalBounds().toFloat().reduced (0.5f);
     g.setColour (panel);
     g.fillRoundedRectangle (b, 8.0f);
@@ -160,14 +163,14 @@ void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> a, bool labels)
 void glowStroke (juce::Graphics& g, const juce::Path& p, juce::Colour c, float width, float glow)
 {
     glow = juce::jlimit (0.0f, 1.0f, glow);
+    // Uniones en bisel (las redondeadas son muy caras con miles de puntos)
     if (glow > 0.02f)
-        for (int i = 3; i >= 1; --i)
-        {
-            g.setColour (c.withAlpha (0.07f * glow * (4 - i)));
-            g.strokePath (p, juce::PathStrokeType (width * (1.0f + 2.2f * (float) i), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
+    {
+        g.setColour (c.withAlpha (0.16f * glow));
+        g.strokePath (p, juce::PathStrokeType (width * 4.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
+    }
     g.setColour (c);
-    g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
 }
 
 juce::ColourGradient frequencyGradient (float x0, float x1, float y, float alpha)
@@ -348,13 +351,21 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
     {
         juce::Path p;
         const int n = (int) v.size();
-        for (int x = 0; x < n; ++x)
+        const int step = juce::jmax (1, n / 700);              // máximo ~700 puntos por curva
+        p.preallocateSpace (n / step * 3 + 12);
+        for (int x = 0; x < n; x += step)
         {
-            const float px = r.getX() + (float) x, py = yFor (v[(size_t) x]);
+            // En cada tramo se usa el máximo (no se pierden picos al reducir puntos)
+            float best = v[(size_t) x];
+            for (int k = 1; k < step && x + k < n; ++k)
+                best = juce::jmax (best, v[(size_t) (x + k)]);
+            const float px = r.getX() + (float) x, py = yFor (best);
             if (x == 0) p.startNewSubPath (px, closed ? r.getBottom() : py);
             if (x == 0 && closed) p.lineTo (px, py);
             else if (x > 0) p.lineTo (px, py);
         }
+        if (n > 1)
+            p.lineTo (r.getX() + (float) (n - 1), yFor (v[(size_t) n - 1]));
         if (closed)
         {
             p.lineTo (r.getRight(), r.getBottom());
@@ -375,7 +386,7 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         g.fillPath (fill);
 
         // Brillo: donde el espectro sobresale de su promedio reciente (golpes, notas que entran)
-        for (int x = 0; x < (int) a.db.size(); x += 1)
+        for (int x = 0; x < (int) a.db.size(); x += 2)
         {
             const float excess = a.db[(size_t) x] - a.avg[(size_t) x];
             if (excess > 3.0f)
@@ -383,7 +394,7 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
                 const float t = juce::jlimit (0.0f, 1.0f, (excess - 3.0f) / 9.0f);
                 const float y = yFor (a.db[(size_t) x]);
                 g.setColour (juce::Colour (palette::mix (palette::frequency ((float) x / a.db.size()), palette::white, 0.6f)).withAlpha (0.55f * t));
-                g.fillRect (r.getX() + (float) x, y, 1.0f, juce::jmin (r.getBottom() - y, r.getHeight() * 0.3f * t + 6.0f));
+                g.fillRect (r.getX() + (float) x, y, 2.0f, juce::jmin (r.getBottom() - y, r.getHeight() * 0.3f * t + 6.0f));
             }
         }
 
@@ -395,7 +406,7 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         if (flash > 0.05f)
         {
             g.setColour (white.withAlpha (0.18f * flash));
-            g.strokePath (line, juce::PathStrokeType (6.0f * flash + 2.0f));
+            g.strokePath (line, juce::PathStrokeType (6.0f * flash + 2.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
         }
     }
     else
@@ -486,7 +497,7 @@ void SpectrogramModule::update (Engine& e)
     const int cols = juce::jmax (16, area.getWidth());
     if (! image.isValid() || image.getWidth() != cols || image.getHeight() != rows)
     {
-        image = juce::Image (juce::Image::ARGB, cols, rows, true);
+        image = makeCpuImage (cols, rows);
         image.clear (image.getBounds(), juce::Colour (palette::heat (0.0f, 0)));
         writeX = 0;
     }
@@ -601,7 +612,7 @@ void VectorscopeModule::update (Engine& e)
     static const int sizes[] { 200, 300, 400, 600 };
     const int size = sizes[e.quality()];
     if (! image.isValid() || image.getWidth() != size)
-        image = juce::Image (juce::Image::ARGB, size, size, true);
+        image = makeCpuImage (size, size);
 
     const float dt = (float) e.dt();
     const int trail = choice ("vsTrail");

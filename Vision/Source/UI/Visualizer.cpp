@@ -25,7 +25,15 @@ juce::Colour VisualizerModule::cycle (float offset, float bright) const
     t *= 5.0f;
     const int i = (int) t % 5;
     auto c = juce::Colour (palette::mix (cols[i], cols[(i + 1) % 5], t - std::floor (t)));
-    return bright > 1.0f ? c.interpolatedWith (white, juce::jlimit (0.0f, 1.0f, bright - 1.0f)) : c.withMultipliedBrightness (bright);
+    return bright > 1.0f ? c.interpolatedWith (white, juce::jlimit (0.0f, 1.0f, bright - 1.0f)) : c.withMultipliedBrightness (juce::jmax (0.0f, bright));
+}
+
+// Brillo según el volumen de lo que se dibuja: oscuro si está bajo, pleno si está fuerte,
+// y solo lo más fuerte se acerca al blanco (más contraste)
+static float loudBright (float v)
+{
+    v = juce::jlimit (0.0f, 1.0f, v);
+    return 0.08f + 0.92f * v * v + (v > 0.85f ? (v - 0.85f) * 2.0f : 0.0f);
 }
 
 void VisualizerModule::pickScene (bool random)
@@ -54,8 +62,8 @@ void VisualizerModule::update (Engine& e)
     const int h = juce::jmax (24, (int) ((float) w * (float) area.getHeight() / (float) juce::jmax (1, area.getWidth())));
     if (! front.isValid() || front.getWidth() != w || front.getHeight() != h)
     {
-        front = juce::Image (juce::Image::ARGB, w, h, true);
-        back = juce::Image (juce::Image::ARGB, w, h, true);
+        front = makeCpuImage (w, h);
+        back = makeCpuImage (w, h);
         front.clear (front.getBounds(), juce::Colours::black);
         back.clear (back.getBounds(), juce::Colours::black);
     }
@@ -197,11 +205,11 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 p.lineTo (cx + std::cos (ang - half) * len, cy + std::sin (ang - half) * len);
                 p.lineTo (cx + std::cos (ang + half) * len, cy + std::sin (ang + half) * len);
                 p.closeSubPath();
-                const auto col = cycle ((float) band / nb * 0.6f, 0.6f + v);
-                g.setGradientFill (juce::ColourGradient (white.withAlpha (0.9f * v), cx, cy, col.withAlpha (0.15f + 0.75f * v), cx + std::cos (ang) * len, cy + std::sin (ang) * len, false));
+                const auto col = cycle ((float) band / nb * 0.6f, loudBright (v));
+                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.95f), cx, cy, col.withAlpha (0.1f + 0.6f * v), cx + std::cos (ang) * len, cy + std::sin (ang) * len, false));
                 g.fillPath (p);
             }
-            g.setColour (white.withAlpha (0.5f + 0.5f * beat));
+            g.setColour (cycle (0.5f, loudBright (bass) + beat * 0.5f).withAlpha (0.9f));
             const float core = 3.0f + bass * R * 0.08f;
             g.fillEllipse (cx - core, cy - core, core * 2, core * 2);
             break;
@@ -225,9 +233,9 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
             }
             p.closeSubPath();
-            g.setColour (cycle (0.0f, 0.8f + beat));
+            g.setColour (cycle (0.0f, loudBright (bass) + beat * 0.4f));
             g.strokePath (p, juce::PathStrokeType (thick));
-            g.setColour (cycle (0.4f, 1.0f).withAlpha (0.5f));
+            g.setColour (cycle (0.4f, loudBright (high)).withAlpha (0.6f));
             g.strokePath (p, juce::PathStrokeType (thick * 0.4f), juce::AffineTransform::rotation (0.3f, cx, cy).scaled (1.6f, 1.6f, cx, cy));
             break;
         }
@@ -247,7 +255,7 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                     if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
                 }
                 p.closeSubPath();
-                g.setColour (cycle (ch * 0.35f, 0.9f + level).withAlpha (0.9f));
+                g.setColour (cycle (ch * 0.35f, loudBright (level * 1.3f) + beat * 0.3f).withAlpha (0.9f));
                 g.strokePath (p, juce::PathStrokeType (1.2f + level * 3.0f + beat * 2.0f));
             }
             break;
@@ -269,7 +277,8 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 auto t = juce::AffineTransform::rotation ((float) k / 12.0f * juce::MathConstants<float>::twoPi + rot * 0.25f);
                 if (k % 2 == 1) t = juce::AffineTransform::scale (1.0f, -1.0f).followedBy (t);
                 t = t.translated (cx, cy);
-                g.setColour (cycle ((float) k / 12.0f * 0.5f, 0.8f + level + beat * 0.5f).withAlpha (0.85f));
+                const float v = bandsNow[(size_t) ((k * nb) / 12)];
+                g.setColour (cycle ((float) k / 12.0f * 0.5f, loudBright (0.5f * v + 0.6f * level) + beat * 0.3f).withAlpha (0.85f));
                 g.strokePath (p, juce::PathStrokeType (1.4f + bass * 3.0f), t);
             }
             break;
@@ -284,7 +293,8 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 const float energy = 0.6f + bass + beat;
                 particles.push_back ({ cx + u (rng) * w * 0.05f, h * 0.97f, u (rng) * w * 0.006f * energy,
                                        -(0.9f + 0.6f * (u (rng) + 1.0f)) * h * 0.012f * energy,
-                                       1.0f, 1.5f + (u (rng) + 1.0f) * 1.5f, (u (rng) + 1.0f) * 0.5f });
+                                       1.0f, 1.5f + (u (rng) + 1.0f) * 1.5f, (u (rng) + 1.0f) * 0.5f,
+                                       juce::jlimit (0.0f, 1.0f, 0.5f * bass + 0.5f * level + 0.4f * beat) });
             }
             const float gravity = h * 0.00045f;
             for (auto& p : particles)
@@ -293,7 +303,7 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 p.x += p.vx * frameScale;
                 p.y += p.vy * frameScale;
                 p.life -= 0.012f * frameScale;
-                g.setColour (cycle (p.hue * 0.8f, 0.8f + p.life * 0.6f).withAlpha (juce::jlimit (0.0f, 1.0f, p.life)));
+                g.setColour (cycle (p.hue * 0.8f, loudBright (p.energy) * (0.4f + 0.6f * p.life)).withAlpha (juce::jlimit (0.0f, 1.0f, p.life)));
                 g.fillEllipse (p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
             }
             particles.erase (std::remove_if (particles.begin(), particles.end(),

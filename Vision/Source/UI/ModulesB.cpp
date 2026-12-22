@@ -147,7 +147,8 @@ void LoudnessModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
     {
         juce::Path pm, ps;
         ps.startNewSubPath (r.getRight(), r.getBottom());
-        for (int k = 0; k < n; ++k)
+        const int step = juce::jmax (1, len / juce::jmax (1, (int) r.getWidth()));
+        for (int k = 0; k < n; k += step)
         {
             const int idx = (histPos - 1 - k + (int) histM.size()) % (int) histM.size();
             const float x = r.getRight() - (float) k / (float) (len - 1) * r.getWidth();
@@ -388,7 +389,7 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
     for (int t = traces - 1; t >= 0; --t)
     {
         const auto col = colours[t].withAlpha (traces == 2 ? 0.85f : 1.0f);
-        if (shown <= W * 3)
+        if (shown <= W)
         {
             // Pocas muestras: línea
             juce::Path p;
@@ -440,7 +441,7 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
     g.setFont (font (9.5f, true));
     g.setColour (textDim);
     static const char* wnames[] { "10 ms", "20 ms", "50 ms", "200 ms", "1 s", "4 s" };
-    g.drawText (juce::String (wnames[juce::jlimit (0, 5, choice ("scWindow"))]) + (rms && shown > W * 3 ? "  RMS" : ""),
+    g.drawText (juce::String (wnames[juce::jlimit (0, 5, choice ("scWindow"))]) + (rms && shown > W ? "  RMS" : ""),
                 r2.withTrimmedLeft (4).removeFromTop (12), juce::Justification::left);
 }
 
