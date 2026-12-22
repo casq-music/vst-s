@@ -32,7 +32,7 @@ private:
     casq::PresetBar presetBar;
     mirror::ui::EnvelopeView envelopeView;
 
-    mirror::ui::LabelledKnob startKnob, speedKnob, loopStartKnob, loopEndKnob, coarseKnob, fineKnob;
+    mirror::ui::LabelledKnob startKnob, endKnob, speedKnob, loopStartKnob, loopEndKnob, coarseKnob, fineKnob;
     mirror::ui::LabelledKnob sinesKnob, noiseKnob, brightKnob, formantKnob, inharmKnob;
     mirror::ui::LabelledKnob attackKnob, decayKnob, sustainKnob, releaseKnob;
     mirror::ui::LabelledKnob voicesKnob, unisonKnob, detuneKnob, widthKnob, glideKnob, velocityKnob;

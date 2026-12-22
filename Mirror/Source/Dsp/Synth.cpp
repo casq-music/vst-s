@@ -149,6 +149,7 @@ void Synth::startVoice (Voice& v, int note, float velocity) noexcept
     v.stealing = false;
     v.stealGain = 1.0f;
     v.dir = 1;
+    v.endFade = 1.0f;
     v.firstBlock = true;
     v.rng = 0x9e3779b9u ^ (std::uint32_t) (ageCounter * 2654435761u) ^ (std::uint32_t) note;
 
@@ -387,18 +388,28 @@ float Synth::layerRatio (const Voice& v, int layer) const noexcept
     return std::exp2 (v.logRatio + bend / 12.0f + spread * params.detune / 1200.0f);
 }
 
+double Synth::endSeconds() const noexcept
+{
+    const double dur = model->duration;
+    const double s = std::clamp ((double) params.start, 0.0, 0.999) * dur;
+    return std::clamp (std::max ((double) params.end * dur, s + 0.01), 0.0, dur);
+}
+
 bool Synth::advancePosition (int& dir, double& pos, double delta) const noexcept
 {
     const double dur = model->duration;
+    const double endSec = endSeconds();
     pos += delta * dir;
 
     if (params.loop == LoopMode::Off)
-        return pos < dur;
+        return pos < endSec;
 
     double a = std::clamp ((double) params.loopStart, 0.0, 1.0) * dur;
     double b = std::clamp ((double) params.loopEnd, 0.0, 1.0) * dur;
     if (b < a)
         std::swap (a, b);
+    b = std::min (b, endSec);                 // el loop no pasa del End
+    a = std::min (a, std::max (0.0, b - 0.01));
     b = std::max (b, a + 0.01);
     b = std::min (b, dur);
     const double len = b - a;
@@ -470,13 +481,23 @@ void Synth::renderVoice (Voice& v, float* left, float* right, int numSamples) no
         if (model->engine == Engine::Additive)
             alive = advancePosition (v.dir, v.pos, (double) params.speed * n / sr);
         else
-            alive = v.layers[0].specPos < model->duration + (double) model->fftSize / model->sourceRate
+            alive = v.layers[0].specPos < endSeconds() + (double) model->fftSize / model->sourceRate
                     || params.loop != LoopMode::Off;
+
+        // Fundido corto (15 ms) al acercarse al End, para que no haga clic
+        float fadeTarget = 1.0f;
+        if (params.loop == LoopMode::Off && params.speed > 0.001f)
+        {
+            const double remaining = (endSeconds() - v.pos) / params.speed;
+            fadeTarget = (float) std::clamp (remaining / 0.015, 0.0, 1.0);
+        }
+        const float fadeStep = (fadeTarget - v.endFade) / (float) n;
 
         const float out = params.gain * v.velGain;
         for (int i = 0; i < n; ++i)
         {
-            float g = nextEnvelope (v) * out;
+            v.endFade += fadeStep;
+            float g = nextEnvelope (v) * out * v.endFade;
             if (v.stealing)
             {
                 v.stealGain -= 1.0f / (0.004f * (float) sr);

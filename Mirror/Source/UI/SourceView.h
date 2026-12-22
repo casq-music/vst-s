@@ -42,7 +42,7 @@ private:
     void rebuildImage();
     juce::Rectangle<int> plotArea() const;
     float freqToY (float hz, float top, float height) const;
-    void setStartFromX (float x);
+    void setMarkerFromX (float x);
 
     MirrorProcessor& proc;
     std::shared_ptr<const Model> model;
@@ -53,7 +53,8 @@ private:
 
     float heads[16] {};
     int numHeads = 0;
-    float start = 0.0f, loopA = 0.0f, loopB = 1.0f;
+    float start = 0.0f, end = 1.0f, loopA = 0.0f, loopB = 1.0f;
+    juce::String draggingParam;      // "start" o "end"
     int loopMode = 0;
     bool analysing = false;
     int pulse = 0;

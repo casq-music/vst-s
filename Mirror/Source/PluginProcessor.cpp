@@ -64,6 +64,7 @@ MirrorProcessor::MirrorProcessor()
     qualityParam   = apvts.getRawParameterValue ("quality");
     rootParam      = apvts.getRawParameterValue ("root");
     startParam     = apvts.getRawParameterValue ("start");
+    endParam       = apvts.getRawParameterValue ("end");
     speedParam     = apvts.getRawParameterValue ("speed");
     loopParam      = apvts.getRawParameterValue ("loop");
     loopStartParam = apvts.getRawParameterValue ("loopStart");
@@ -153,6 +154,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MirrorProcessor::createParam
 
     // Reproducción
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "start", 1 }, "Start", PRange (0.0f, 100.0f, 0.01f), 0.0f,
+                                                        AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "end", 1 }, "End", PRange (0.0f, 100.0f, 0.01f), 100.0f,
                                                         AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "speed", 1 }, "Speed", skewed (0.0f, 400.0f, 100.0f, 0.1f), 100.0f,
                                                         AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
@@ -260,6 +263,7 @@ mirror::SynthParams MirrorProcessor::readParams() const noexcept
 {
     mirror::SynthParams p;
     p.start = startParam->load() * 0.01f;
+    p.end = endParam->load() * 0.01f;
     p.speed = speedParam->load() * 0.01f;
     p.loop = (mirror::LoopMode) juce::jlimit (0, 2, (int) loopParam->load());
     p.loopStart = loopStartParam->load() * 0.01f;

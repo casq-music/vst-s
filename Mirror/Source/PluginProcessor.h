@@ -126,6 +126,7 @@ private:
     std::atomic<float>* qualityParam = nullptr;
     std::atomic<float>* rootParam = nullptr;
     std::atomic<float>* startParam = nullptr;
+    std::atomic<float>* endParam = nullptr;
     std::atomic<float>* speedParam = nullptr;
     std::atomic<float>* loopParam = nullptr;
     std::atomic<float>* loopStartParam = nullptr;

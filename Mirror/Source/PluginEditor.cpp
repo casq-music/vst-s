@@ -17,6 +17,7 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
       presetBar (p.presetManager),
       envelopeView (p.apvts),
       startKnob     (p.apvts, "start",     "Start"),
+      endKnob       (p.apvts, "end",       "End"),
       speedKnob     (p.apvts, "speed",     "Speed"),
       loopStartKnob (p.apvts, "loopStart", "Loop In"),
       loopEndKnob   (p.apvts, "loopEnd",   "Loop Out"),
@@ -45,7 +46,7 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
     addAndMakeVisible (presetBar);
     addAndMakeVisible (envelopeView);
 
-    for (auto* k : { &startKnob, &speedKnob, &loopStartKnob, &loopEndKnob, &coarseKnob, &fineKnob,
+    for (auto* k : { &startKnob, &endKnob, &speedKnob, &loopStartKnob, &loopEndKnob, &coarseKnob, &fineKnob,
                      &sinesKnob, &noiseKnob, &brightKnob, &formantKnob, &inharmKnob,
                      &attackKnob, &decayKnob, &sustainKnob, &releaseKnob,
                      &voicesKnob, &unisonKnob, &detuneKnob, &widthKnob, &glideKnob, &velocityKnob, &outKnob })
@@ -249,9 +250,9 @@ void MirrorEditor::resized()
 
     // Cuatro paneles
     const int gap = 12;
-    playPanel = area.removeFromLeft (300);
+    playPanel = area.removeFromLeft (336);
     area.removeFromLeft (gap);
-    timbrePanel = area.removeFromLeft (270);
+    timbrePanel = area.removeFromLeft (256);
     area.removeFromLeft (gap);
     voicePanel = area.removeFromRight (210);
     area.removeFromRight (gap);
@@ -265,13 +266,15 @@ void MirrorEditor::resized()
         title.removeFromRight (6);
         loopBox.setBounds (title.removeFromRight (112).withSizeKeepingCentre (112, 24));
 
-        const int w = inner.getWidth() / 3;
+        const int w = inner.getWidth() / 4;
         auto row1 = inner.removeFromTop (inner.getHeight() / 2);
         startKnob.setBounds (row1.removeFromLeft (w));
+        endKnob.setBounds (row1.removeFromLeft (w));
         speedKnob.setBounds (row1.removeFromLeft (w));
         coarseKnob.setBounds (row1);
         loopStartKnob.setBounds (inner.removeFromLeft (w));
         loopEndKnob.setBounds (inner.removeFromLeft (w));
+        inner.removeFromLeft (w);
         fineKnob.setBounds (inner);
     }
 

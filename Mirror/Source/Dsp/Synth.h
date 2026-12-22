@@ -17,6 +17,7 @@ struct SynthParams
 {
     // Reproducción
     float start = 0.0f;             // 0..1 del sample
+    float end = 1.0f;               // 0..1: hasta dónde suena (sin loop)
     float speed = 1.0f;             // 0 = congelado, 1 = original, 4 = x4
     LoopMode loop = LoopMode::Off;
     float loopStart = 0.0f;         // 0..1
@@ -102,6 +103,7 @@ private:
 
         double pos = 0.0;           // segundos dentro del sample
         int dir = 1;
+        float endFade = 1.0f;       // fundido al llegar al final (End)
         float logRatio = 0.0f;      // log2 de la transposición actual (con glide)
         float targetLogRatio = 0.0f;
 
@@ -137,6 +139,7 @@ private:
     void renderSpectral (Voice& v, float* left, float* right, int numSamples) noexcept;
     void synthSpectralFrame (Voice::Layer& layer, float ratio) noexcept;
     bool advancePosition (int& dir, double& pos, double delta) const noexcept;   // false = terminó
+    double endSeconds() const noexcept;
     float nextEnvelope (Voice& v) noexcept;
     void releaseVoice (Voice& v) noexcept;
 
