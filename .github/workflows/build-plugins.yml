@@ -12,6 +12,7 @@ on:
       - 'Common/**'
       - 'Apex/**'
       - 'Mirror/**'
+      - 'MixPal/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'Common/**'
       - 'Apex/**'
       - 'Mirror/**'
+      - 'MixPal/**'
   workflow_dispatch:
     inputs:
       release:
@@ -88,13 +90,25 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
 
+  # Prueba del motor de MixPal (sin JUCE): loudness EBU, analizador, reconocimiento de instrumentos,
+  # recomendaciones, compresor, sidechain por frecuencia, limitador, choques, estilos y referencias.
+  mixpal-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor DSP
+        working-directory: MixPal
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
   build-windows:
     name: build-windows (${{ matrix.plugin }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror, MixPal]
 
     defaults:
       run:
@@ -127,7 +141,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror]
+        plugin: [Spice, Crystals, Balance, Apex, Mirror, MixPal]
 
     defaults:
       run:
@@ -180,7 +194,7 @@ jobs:
         run: |
           V="${{ inputs.release }}"
           mkdir -p release
-          for P in Spice Crystals Balance Apex Mirror; do
+          for P in Spice Crystals Balance Apex Mirror MixPal; do
             (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
             cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
           done

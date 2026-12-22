@@ -11,6 +11,7 @@ VST3 plugins built with JUCE and CMake.
 | [Apex](Apex/) | Mixing and mastering suite with 21 modules (Core, Modern, Vintage) |
 | [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
 | [Mirror](Mirror/) | Resynthesis synth: recreates any sample as a playable instrument |
+| [MixPal](MixPal/) | Mix assistant: recommends per-track EQ, compression and levels, detects clashes and processes the master *(in development)* |
 
 ## Features
 
