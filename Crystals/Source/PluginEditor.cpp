@@ -54,6 +54,14 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
 
     addAndMakeVisible (midiButton);
     midiAttachment = std::make_unique<ButtonAttachment> (p.apvts, "midi", midiButton);
+    midiButton.setTooltip ("MIDI: the notes come from your keyboard. In Ableton Live, put \"Crystals Link\" as the instrument "
+                           "of a MIDI track and choose the same Link channel here.");
+
+    linkBox.addItemList ({ "Link Off", "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 1);
+    linkBox.setJustificationType (juce::Justification::centred);
+    linkBox.setTooltip ("Crystals Link channel to listen to (MIDI mode).");
+    addAndMakeVisible (linkBox);
+    linkAttachment = std::make_unique<ComboAttachment> (p.apvts, "link", linkBox);
 
     // Botones de notas
     for (int i = 0; i < 12; ++i)
@@ -83,9 +91,13 @@ CrystalsEditor::~CrystalsEditor()
 void CrystalsEditor::timerCallback()
 {
     const auto mask = audioProcessor.getEffectiveMask();
+    const int linkState = audioProcessor.isMidiModeOn() ? (audioProcessor.isLinkSending() ? 2 : 1) : 0;
 
-    if (mask != shownMask)
+    if (mask != shownMask || linkState != shownLinkState)
+    {
+        shownLinkState = linkState;
         refreshNotes (mask);
+    }
 }
 
 void CrystalsEditor::refreshNotes (std::uint16_t mask)
@@ -102,7 +114,13 @@ void CrystalsEditor::refreshNotes (std::uint16_t mask)
             caption << (caption.isEmpty() ? "" : "   ") << kNoteLabels[i];
     }
 
-    noteCaption.setText (caption.isEmpty() ? "No notes selected" : caption, juce::dontSendNotification);
+    if (caption.isEmpty())
+        caption = "No notes selected";
+    if (shownLinkState == 2)
+        caption = "LINK  -  " + caption;
+    else if (shownLinkState == 1)
+        caption = "MIDI (waiting for notes)  -  " + caption;
+    noteCaption.setText (caption, juce::dontSendNotification);
 }
 
 void CrystalsEditor::noteClicked (int pitchClass)
@@ -210,6 +228,8 @@ void CrystalsEditor::resized()
         rootBox.setBounds (row.removeFromLeft (66));
         row.removeFromLeft (8);
         midiButton.setBounds (row.removeFromRight (70));
+        row.removeFromRight (6);
+        linkBox.setBounds (row.removeFromRight (84));
         row.removeFromRight (8);
         scaleBox.setBounds (row);
 

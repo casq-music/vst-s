@@ -50,6 +50,7 @@ public:
     // Notas que están sonando ahora (según escala, notas manuales o MIDI)
     std::uint16_t getEffectiveMask() const noexcept;
     bool isMidiModeOn() const noexcept { return midiParam->load() > 0.5f; }
+    bool isLinkSending() const noexcept;     // hay un Crystals Link activo en el canal elegido
 
     // Pasa a la escala "Custom" con exactamente estas notas
     void setCustomMask (std::uint16_t mask);
@@ -77,6 +78,8 @@ private:
     std::atomic<float>* scaleParam  = nullptr;
     std::atomic<float>* typeParam   = nullptr;
     std::atomic<float>* midiParam   = nullptr;
+    std::atomic<float>* linkParam   = nullptr;
+    std::uint32_t lastLinkSequence = 0;
     std::array<std::atomic<float>*, 12> noteParams {};
 
     crystals::ResonatorBank bank;

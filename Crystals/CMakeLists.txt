@@ -55,7 +55,8 @@ target_sources(Crystals
         ../Common/PresetManager.cpp
         ../Common/PresetManager.h
         ../Common/PresetBar.cpp
-        ../Common/PresetBar.h)
+        ../Common/PresetBar.h
+        ../Common/CrystalsLink.h)
 
 target_include_directories(Crystals PRIVATE Source ../Common)
 

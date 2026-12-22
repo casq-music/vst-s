@@ -8,6 +8,7 @@ on:
     paths:
       - 'Spice/**'
       - 'Crystals/**'
+      - 'CrystalsLink/**'
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
@@ -18,6 +19,7 @@ on:
     paths:
       - 'Spice/**'
       - 'Crystals/**'
+      - 'CrystalsLink/**'
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
@@ -108,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror, MixPal]
+        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal]
 
     defaults:
       run:
@@ -141,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror, MixPal]
+        plugin: [Spice, Crystals, CrystalsLink, Balance, Apex, Mirror, MixPal]
 
     defaults:
       run:
@@ -162,8 +164,9 @@ jobs:
 
       - name: Firmar (ad-hoc) y comprimir el VST3
         run: |
-          VST="build/${{ matrix.plugin }}_artefacts/Release/VST3/${{ matrix.plugin }}.vst3"
-          lipo -info "$VST/Contents/MacOS/${{ matrix.plugin }}"
+          VST=$(ls -d build/${{ matrix.plugin }}_artefacts/Release/VST3/*.vst3 | head -1)
+          BIN=$(ls "$VST/Contents/MacOS/" | head -1)
+          lipo -info "$VST/Contents/MacOS/$BIN"
           codesign --force --deep --sign - "$VST"
           codesign --verify --verbose "$VST"
           mkdir -p dist
@@ -194,8 +197,8 @@ jobs:
         run: |
           V="${{ inputs.release }}"
           mkdir -p release
-          for P in Spice Crystals Balance Apex Mirror MixPal; do
-            (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
+          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal; do
+            (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" *.vst3)
             cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
           done
           ls -la release

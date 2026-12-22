@@ -28,12 +28,19 @@ de 256 muestras con parámetros suavizados, para que mover los knobs no haga cli
 | **Out** | Volumen de salida |
 | **Presets** | Barra superior `< nombre > SAVE`: Init, presets de fábrica y los tuyos. SAVE permite guardar, guardar como nuevo, borrar y abrir la carpeta (`%APPDATA%\CASQ\Crystals\Presets`) |
 
-## Aviso sobre MIDI en Ableton Live
+## MIDI en Ableton Live: Crystals Link
 
-Live **no envía MIDI a los efectos de audio** VST. El modo MIDI funciona en otros
-programas (y en la app Standalone), pero en Live usa los botones de notas o la escala.
-Si lo quieres con teclado en Live, se puede resolver más adelante con un dispositivo
-Max for Live que reenvíe las notas.
+Live no envía MIDI a los efectos de audio. Para tocar las notas de Crystals con el teclado se usa
+**Crystals Link** (viene aparte, en la carpeta `CrystalsLink`):
+
+1. Crea una **pista MIDI** y carga **Crystals Link** como instrumento (no suena, solo pasa las notas).
+2. Elige un canal: **Link 1** a **Link 8**.
+3. En Crystals (en la pista de audio), activa **MIDI** y elige el mismo canal en el menú **Link**.
+4. Arma la pista MIDI o pon un clip: las notas que toques pasan a ser las notas del resonador
+   (se queda con el último acorde hasta que toques otro).
+
+Puedes tener varios Crystals escuchando canales distintos. Fuera de Live (u otros programas que sí
+mandan MIDI a efectos), el modo MIDI también recibe las notas directamente.
 
 ## Pruebas del motor de audio
 
