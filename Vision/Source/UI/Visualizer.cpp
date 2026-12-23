@@ -33,7 +33,8 @@ juce::Colour VisualizerModule::cycle (float offset, float bright) const
 static float loudBright (float v)
 {
     v = juce::jlimit (0.0f, 1.0f, v);
-    return 0.08f + 0.92f * v * v + (v > 0.85f ? (v - 0.85f) * 2.0f : 0.0f);
+    // Punto medio: lo bajo queda visible (no negro), lo fuerte brilla
+    return 0.28f + 0.72f * std::pow (v, 1.3f) + (v > 0.85f ? (v - 0.85f) * 2.0f : 0.0f);
 }
 
 void VisualizerModule::pickScene (bool random)
@@ -139,11 +140,11 @@ void VisualizerModule::update (Engine& e)
         float zoom = 1.02f, spin = 0.0f, dy = 0.0f, decay = 0.88f;
         switch (scene)
         {
-            case starburst:    zoom = 1.035f + bass * 0.04f; spin = 0.012f + mid * 0.02f; decay = 0.86f; break;
-            case tunnel:       zoom = 1.05f + bass * 0.05f;  spin = 0.02f * std::sin ((float) time * 0.4f) + mid * 0.03f; decay = 0.95f; break;
-            case ribbons:      zoom = 1.012f + bass * 0.02f; spin = 0.035f + high * 0.03f; decay = 0.93f; break;
-            case kaleidoscope: zoom = 0.975f - bass * 0.02f; spin = -0.015f - mid * 0.02f; decay = 0.88f; break;
-            case fountain:     zoom = 1.008f; spin = 0.0f; dy = -1.6f * (h / 200.0f); decay = 0.90f; break;
+            case starburst:    zoom = 1.035f + bass * 0.04f; spin = 0.012f + mid * 0.02f; decay = 0.89f; break;
+            case tunnel:       zoom = 1.045f + bass * 0.04f; spin = 0.02f * std::sin ((float) time * 0.4f) + mid * 0.03f; decay = 0.97f; break;
+            case ribbons:      zoom = 1.012f + bass * 0.02f; spin = 0.035f + high * 0.03f; decay = 0.94f; break;
+            case kaleidoscope: zoom = 0.975f - bass * 0.02f; spin = -0.015f - mid * 0.02f; decay = 0.91f; break;
+            case fountain:     zoom = 1.008f; spin = 0.0f; dy = -1.6f * (h / 200.0f); decay = 0.94f; break;
             default: break;
         }
         decay = std::pow (decay, dt * 60.0f);
@@ -161,7 +162,7 @@ void VisualizerModule::update (Engine& e)
                 for (int x = 0; x < bd.width; ++x)
                 {
                     auto& p = px[x];
-                    auto f = [k] (int v) { return (juce::uint8) juce::jmax (0, ((v * k) >> 8) - 2); };
+                    auto f = [k] (int v) { return (juce::uint8) juce::jmax (0, ((v * k) >> 8) - 1); };
                     p.setARGB (255, f (p.getRed()), f (p.getGreen()), f (p.getBlue()));
                 }
             }
@@ -221,11 +222,11 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
         {
             // Anillos que nacen en el centro cada tanto (y en cada golpe): la realimentación los agranda
             ringTimer += frameScale / 60.0f;
-            if (ringTimer < 0.09f - mid * 0.04f && beat < 0.95f)
+            if (ringTimer < 0.06f - mid * 0.03f && beat < 0.95f)
                 break;
             ringTimer = 0.0f;
-            const float r0 = R * (0.04f + bass * 0.05f);
-            const float thick = 1.0f + bass * 2.5f + beat * 2.5f;
+            const float r0 = R * (0.06f + bass * 0.06f);
+            const float thick = 1.6f + bass * 3.5f + beat * 3.0f;
             const int sides = 6 + (int) (high * 10.0f);
             juce::Path p;
             for (int k = 0; k <= sides; ++k)
@@ -236,9 +237,9 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
             }
             p.closeSubPath();
-            g.setColour (cycle (0.0f, loudBright (bass) + beat * 0.4f));
+            g.setColour (cycle (0.0f, loudBright (bass * 1.3f + 0.2f) + beat * 0.4f));
             g.strokePath (p, juce::PathStrokeType (thick));
-            g.setColour (cycle (0.4f, loudBright (high)).withAlpha (0.6f));
+            g.setColour (cycle (0.4f, loudBright (high * 1.5f + 0.2f)).withAlpha (0.7f));
             g.strokePath (p, juce::PathStrokeType (thick * 0.4f), juce::AffineTransform::rotation (0.3f, cx, cy).scaled (1.6f, 1.6f, cx, cy));
             break;
         }
@@ -258,7 +259,7 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                     if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
                 }
                 p.closeSubPath();
-                g.setColour (cycle (ch * 0.35f, loudBright (level * 1.3f) + beat * 0.3f).withAlpha (0.9f));
+                g.setColour (cycle (ch * 0.35f, loudBright (level * 1.8f + 0.15f) + beat * 0.3f).withAlpha (0.95f));
                 g.strokePath (p, juce::PathStrokeType (1.2f + level * 3.0f + beat * 2.0f));
             }
             break;
@@ -306,7 +307,7 @@ void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
                 p.x += p.vx * frameScale;
                 p.y += p.vy * frameScale;
                 p.life -= 0.012f * frameScale;
-                g.setColour (cycle (p.hue * 0.8f, loudBright (p.energy) * (0.4f + 0.6f * p.life)).withAlpha (juce::jlimit (0.0f, 1.0f, p.life)));
+                g.setColour (cycle (p.hue * 0.8f, loudBright (p.energy) * (0.65f + 0.45f * p.life)).withAlpha (juce::jlimit (0.0f, 1.0f, 0.3f + p.life)));
                 g.fillEllipse (p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
             }
             particles.erase (std::remove_if (particles.begin(), particles.end(),
