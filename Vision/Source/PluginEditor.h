@@ -52,6 +52,8 @@ private:
     int dragging = -1, dropTarget = -1;
     int timerHz = 0;
     double lastTime = 0.0, minIntervalMs = 0.0, lastTick = 0.0;
+    std::array<double, 7> recentCost {};          // costo de los últimos cuadros (ms)
+    int costPos = 0, lateTicks = 0;
     bool rendererSet = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VisionEditor)

@@ -45,6 +45,10 @@ on:
         description: 'Usar los Mac ya compilados de este run (numero). Vacio = compilar Mac'
         required: false
         default: ''
+      override_run:
+        description: 'Run (numero) con plugins recien compilados que reemplazan a los de windows_run/mac_run'
+        required: false
+        default: ''
       mac_runner:
         description: 'Equipo Mac de GitHub (macos-15, macos-14, macos-26...). Siempre universal'
         required: false
@@ -332,6 +336,15 @@ jobs:
           repository: ${{ github.repository }}
           pattern: 'All-VST3-macOS-*'
 
+      - name: Descargar los plugins actualizados (reemplazan a los anteriores)
+        if: inputs.override_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          path: override
+          run-id: ${{ inputs.override_run }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
         with:
@@ -341,19 +354,26 @@ jobs:
       - name: Preparar los archivos del Release
         run: |
           V="${{ inputs.release }}"
-          mkdir -p release win mac
+          AV=v1.2.0                     # version en el nombre de las descargas de cada build
+          mkdir -p release win mac override
           name_of() { if [ "$1" = "CrystalsLink" ]; then echo "Crystals Link"; else echo "$1"; fi; }
           for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision; do
             N="$(name_of "$P")"
             # Windows: una carpeta por plugin con su .vst3 (y Balance.exe en Balance)
             mkdir -p "win/$N"
-            cp -r artifacts/$P-VST3-Windows-$V/*.vst3 "win/$N/"
+            SRC="artifacts/$P-VST3-Windows-$AV"
+            [ -d "override/$P-VST3-Windows-$AV" ] && SRC="override/$P-VST3-Windows-$AV"
+            echo "$P (Windows) <- $SRC"
+            cp -r "$SRC"/*.vst3 "win/$N/"
             # macOS: una carpeta por plugin con su .vst3 firmado (se descomprime el zip de ditto)
             mkdir -p "mac/$N"
-            Z=$(find artifacts -path "*macOS*" -name "$P.vst3.zip" | head -1)
+            Z=$(find override artifacts -path "*macOS*" -name "$P.vst3.zip" | head -1)
+            echo "$P (Mac) <- $Z"
             unzip -q "$Z" -d "mac/$N"
           done
-          cp artifacts/Balance-App-Windows-$V/Balance.exe "win/Balance/"
+          APP="artifacts/Balance-App-Windows-$AV/Balance.exe"
+          [ -f "override/Balance-App-Windows-$AV/Balance.exe" ] && APP="override/Balance-App-Windows-$AV/Balance.exe"
+          cp "$APP" "win/Balance/"
           cp src/.github/install-windows.txt "win/INSTALL.txt"
           cp src/.github/install-macos.txt "mac/INSTALL.txt"
           (cd win && zip -qr "$GITHUB_WORKSPACE/release/CASQ-Plugins-$V-Windows.zip" .)

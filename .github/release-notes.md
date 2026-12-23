@@ -1,3 +1,5 @@
+**v1.2.0-fix:** Vision now keeps a steady frame rate (30 / 45 / 60 / 90 fps by quality, never below 20) and no longer drops frames when you change a setting.
+
 CASQ plugins v1.2.0: **Spice**, **Crystals**, **Crystals Link**, **Apex**, **Balance** (+ app), **Mirror**, **MixPal** and **Vision** (VST3, Windows and macOS).
 
 Two downloads: **CASQ-Plugins-v1.2.0-Windows.zip** and **CASQ-Plugins-v1.2.0-macOS.zip**, with one folder per plugin.

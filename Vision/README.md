@@ -30,7 +30,7 @@ use the **mouse wheel** to zoom in and out.
 
 ## Quality
 
-`Low`, `Medium`, `High` and `Ultra` change the FFT size, the frame rate and the resolution of the
+`Low` (30 fps), `Medium` (45), `High` (60) and `Ultra` (90) change the FFT size, the frame rate and the resolution of the
 spectrogram, vectorscope and visualizer. Use Low on a busy session, Ultra when you want maximum detail.
 
 ## Presets
