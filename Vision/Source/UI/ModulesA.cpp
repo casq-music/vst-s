@@ -1,4 +1,5 @@
 #include "Modules.h"
+#include "CasqStyle.h"
 
 namespace vision::ui
 {
@@ -24,8 +25,7 @@ void Module::paint (juce::Graphics& g)
     struct Timing { double t; ~Timing() { paintCostMs() += juce::Time::getMillisecondCounterHiRes() - t; } } timing { t0 };
 
     const auto b = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (panel);
-    g.fillRoundedRectangle (b, 8.0f);
+    casq::style::drawRecessedPanel (g, b, 8.0f);
     g.setColour (outline);
     g.drawRoundedRectangle (b, 8.0f, 1.0f);
 

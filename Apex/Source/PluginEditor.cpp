@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace apex::ui;
@@ -35,21 +37,10 @@ ApexEditor::~ApexEditor()
 
 void ApexEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: un pico luminoso y el nombre
-    const auto logo = headerArea.withWidth (40).withTrimmedTop (14).withTrimmedBottom (14).toFloat();
-    juce::Path peak;
-    peak.startNewSubPath (logo.getX(), logo.getBottom());
-    peak.lineTo (logo.getX() + logo.getWidth() * 0.35f, logo.getY() + logo.getHeight() * 0.35f);
-    peak.lineTo (logo.getX() + logo.getWidth() * 0.5f, logo.getY() + logo.getHeight() * 0.55f);
-    peak.lineTo (logo.getX() + logo.getWidth() * 0.7f, logo.getY());
-    peak.lineTo (logo.getRight(), logo.getBottom());
-    g.setColour (cyan.withAlpha (0.25f));
-    g.strokePath (peak, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setGradientFill (juce::ColourGradient (cyan, logo.getX(), 0.0f, violet, logo.getRight(), 0.0f, false));
-    g.strokePath (peak, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::apex);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -59,6 +50,9 @@ void ApexEditor::paint (juce::Graphics& g)
     g.setFont (font (11.0f, true));
     g.drawText ("MIX & MASTERING SUITE", headerArea.withTrimmedLeft (58).withWidth (220).withTrimmedTop (headerArea.getHeight() - 22),
                 juce::Justification::centredLeft);
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void ApexEditor::resized()

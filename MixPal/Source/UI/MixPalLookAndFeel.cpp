@@ -1,5 +1,6 @@
 #include "MixPalLookAndFeel.h"
 #include "Theme.h"
+#include "CasqStyle.h"
 
 namespace mixpal::ui
 {
@@ -66,42 +67,19 @@ void MixPalLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
         g.strokePath (value, roundStroke);
     }
 
-    // Cuerpo del knob
-    const float bodyRadius = arcRadius - arcThickness * 1.5f;
-    const auto body = juce::Rectangle<float> (bodyRadius * 2.0f, bodyRadius * 2.0f).withCentre (centre);
-
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff343748), centre.x - bodyRadius * 0.5f, centre.y - bodyRadius * 0.9f,
-                                             juce::Colour (0xff0c0d13), centre.x + bodyRadius * 0.6f, centre.y + bodyRadius,
-                                             false));
-    g.fillEllipse (body);
-
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
-    g.drawEllipse (body.reduced (0.5f), 1.0f);
-
-    // Marca del valor
-    const auto dot = centre.getPointOnCircumference (bodyRadius * 0.68f, angle);
-    const float dotSize = juce::jmax (3.0f, bodyRadius * 0.14f);
-    g.setColour (accentAt (sliderPos).withAlpha (0.35f));
-    g.fillEllipse (juce::Rectangle<float> (dotSize * 2.2f, dotSize * 2.2f).withCentre (dot));
-    g.setColour (juce::Colours::white.withAlpha (0.95f));
-    g.fillEllipse (juce::Rectangle<float> (dotSize, dotSize).withCentre (dot));
+    // Knob físico en dos niveles (base + tapa con pestaña de color)
+    casq::style::drawKnobBody (g, centre, arcRadius - arcThickness * 1.9f, size, angle, accentAt (sliderPos));
 }
 
 //==============================================================================
-void MixPalLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool,
-                                      int, int, int, int, juce::ComboBox& box)
+void MixPalLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool down,
+                        int, int, int, int, juce::ComboBox& box)
 {
-    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (1.0f, 2.0f);
+    casq::style::drawCapsule (g, r, box.isMouseOver (true), down, box.isPopupActive());
 
-    g.setColour (panelHi);
-    g.fillRoundedRectangle (r, 9.0f);
-
-    g.setColour (box.isPopupActive() ? cyan.withAlpha (0.8f) : outline);
-    g.drawRoundedRectangle (r, 9.0f, 1.0f);
-
-    const float ax = (float) width - 16.0f;
+    const float ax = (float) width - r.getHeight() * 0.5f - 8.0f;
     const float ay = (float) height * 0.5f;
-
     juce::Path arrow;
     arrow.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
     g.setColour (textDim);
@@ -109,28 +87,49 @@ void MixPalLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, 
 }
 
 //==============================================================================
-void MixPalLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
-                                          bool highlighted, bool)
+void MixPalLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
+                                bool hover, bool down)
 {
-    const auto r = button.getLocalBounds().toFloat().reduced (3.0f);
-    const float radius = r.getHeight() * 0.5f;
-    const bool on = button.getToggleState();
+    auto r = button.getLocalBounds().toFloat().reduced (1.0f, 2.0f);
+    if (casq::style::isArrowButton (&button))
+        r = r.withSizeKeepingCentre (r.getHeight(), r.getHeight());
 
-    if (on)
+    const bool on = button.getToggleState();
+    casq::style::drawCapsule (g, r.translated (0.0f, down ? 1.0f : 0.0f), hover, down, on,
+                              on ? casq::style::toggleAccent (button, cyan) : casq::style::violet);
+}
+
+void MixPalLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool hover, bool down)
+{
+    const auto r = button.getLocalBounds().toFloat().translated (0.0f, down ? 1.0f : 0.0f);
+    const auto txt = button.getButtonText();
+
+    if (casq::style::isArrowButton (&button))
     {
-        g.setColour (cyan.withAlpha (0.16f));
-        g.fillRoundedRectangle (r.expanded (2.5f), radius + 2.5f);
+        casq::style::drawArrow (g, r.getCentre(), txt == "<", hover ? text : text.withAlpha (0.8f));
+        return;
     }
 
-    g.setColour (on ? cyan.withAlpha (0.20f) : panelHi);
-    g.fillRoundedRectangle (r, radius);
+    const bool on = button.getToggleState();
+    g.setColour (on ? casq::style::toggleAccent (button, cyan) : (hover ? text : text.withAlpha (0.85f)));
+    g.setFont (font (juce::jmin (12.5f, r.getHeight() * 0.48f), true));
+    g.drawFittedText (txt, r.reduced (6.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+}
 
-    g.setColour (on ? cyan : (highlighted ? textDim : outline));
-    g.drawRoundedRectangle (r, radius, 1.2f);
+//==============================================================================
+void MixPalLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
+                            bool highlighted, bool down)
+{
+    const auto r = button.getLocalBounds().toFloat().reduced (3.0f, 2.0f);
+    const bool on = button.getToggleState();
+    const auto accent = casq::style::toggleAccent (button, cyan);
 
-    g.setColour (on ? text : textDim);
-    g.setFont (font (12.0f, true));
-    g.drawText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred);
+    casq::style::drawCapsule (g, r.translated (0.0f, down ? 1.0f : 0.0f), highlighted, down, on,
+                              on ? accent : casq::style::violet);
+
+    g.setColour (on ? accent.brighter (0.3f) : (highlighted ? text : textDim));
+    g.setFont (font (r.getHeight() > 22.0f ? 12.0f : 10.5f, true));
+    g.drawText (button.getButtonText(), r.translated (0.0f, down ? 1.0f : 0.0f), juce::Justification::centred);
 }
 
 } // namespace mixpal::ui

@@ -1,5 +1,6 @@
 #include "Pads.h"
 #include "Theme.h"
+#include "Physical.h"
 #include "../PluginProcessor.h"
 
 #include <cmath>
@@ -89,23 +90,46 @@ void PadGrid::paint (juce::Graphics& g)
         const bool sel = v == selected;
         const bool muted = processor.isMuted (v);
 
-        // Resplandor exterior al sonar
+        // Pad de silicona que sobresale: un costado más oscuro (grosor), la cara de arriba iluminada desde adentro
+        // y al sonar se hunde un poco y su luz se escapa por los bordes.
+        const float press = 2.5f * gl;
+        const float depth = 5.0f;
+        const auto face = r.withTrimmedBottom (depth).translated (0.0f, press);
+        const auto sideRect = r.withTrimmedTop (depth + press);
+
         if (gl > 0.01f)
-            for (int i = 3; i >= 1; --i)
+            for (int i = 4; i >= 1; --i)
             {
-                g.setColour (col.withAlpha (0.07f * gl * (float) (4 - i)));
-                g.drawRoundedRectangle (r.expanded ((float) i * 1.5f), 14.0f + (float) i, 3.0f);
+                g.setColour (col.withAlpha (0.06f * gl * (float) (5 - i)));
+                g.fillRoundedRectangle (face.expanded ((float) i * 2.2f), 14.0f + (float) i * 2.0f);
             }
 
-        g.setGradientFill (juce::ColourGradient (panelHi.interpolatedWith (col, 0.10f + 0.35f * gl), r.getX(), r.getY(),
-                                                 panel.interpolatedWith (col, 0.04f + 0.18f * gl), r.getX(), r.getBottom(), false));
-        g.fillRoundedRectangle (r, 14.0f);
+        phys::dropShadow (g, phys::rounded (r, 14.0f), 0.8f - 0.3f * gl, 14, { 0, (int) (6.0f - press) });
 
-        g.setColour (sel ? col.withAlpha (0.95f) : outline.interpolatedWith (col, 0.25f + 0.5f * gl));
-        g.drawRoundedRectangle (r.reduced (0.5f), 14.0f, sel ? 2.0f : 1.0f);
+        g.setColour (col.darker (2.4f).interpolatedWith (juce::Colour (0xff07080c), 0.35f));
+        g.fillRoundedRectangle (sideRect, 14.0f);
+
+        const float lit = 0.16f + 0.55f * gl;                       // siempre encendido suave, fuerte al golpear
+        const auto faceTop = juce::Colour (0xff1b1d27).interpolatedWith (col, lit + 0.06f);
+        const auto faceBottom = juce::Colour (0xff101118).interpolatedWith (col, lit * 0.7f);
+        g.setGradientFill (juce::ColourGradient (faceTop, face.getX(), face.getY(), faceBottom, face.getX(), face.getBottom(), false));
+        g.fillRoundedRectangle (face, 14.0f);
+
+        // Luz interior que sale desde el centro del pad
+        g.setGradientFill (juce::ColourGradient (col.withAlpha (0.10f + 0.35f * gl), face.getCentreX(), face.getCentreY(),
+                                                 col.withAlpha (0.0f), face.getCentreX(), face.getY() - face.getHeight() * 0.1f, true));
+        g.fillRoundedRectangle (face, 14.0f);
+
+        phys::bevel (g, face, 14.0f, 0.22f + 0.15f * gl, 0.35f);
+
+        if (sel)
+        {
+            g.setColour (col.withAlpha (0.95f));
+            g.drawRoundedRectangle (face.reduced (1.0f), 13.0f, 2.0f);
+        }
 
         // Punto de color + nombre + nota MIDI
-        const auto dot = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ r.getCentreX(), r.getY() + 26.0f });
+        const auto dot = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ face.getCentreX(), face.getY() + 24.0f });
         g.setColour (col.withAlpha (0.25f + 0.5f * gl));
         g.fillEllipse (dot.expanded (4.0f + 4.0f * gl));
         g.setColour (col);
@@ -115,19 +139,19 @@ void PadGrid::paint (juce::Graphics& g)
         if (muted) g.setColour (textDim.withAlpha (0.7f));
         g.setFont (font (12.5f, true));
         g.drawFittedText (juce::String (pulse::voiceName (v)).toUpperCase(),
-                          r.withTrimmedTop (r.getHeight() * 0.48f).withHeight (20.0f).toNearestInt(),
+                          face.withTrimmedTop (face.getHeight() * 0.46f).withHeight (20.0f).toNearestInt(),
                           juce::Justification::centred, 1, 0.8f);
 
         g.setColour (textDim.withAlpha (0.8f));
         g.setFont (font (10.5f, true));
-        g.drawText (noteName (pulse::voiceNote (v)), r.withTrimmedTop (r.getHeight() - 26.0f).withHeight (18.0f),
+        g.drawText (noteName (pulse::voiceNote (v)), face.withTrimmedTop (face.getHeight() - 24.0f).withHeight (18.0f),
                     juce::Justification::centred);
 
         // Velo oscuro si la voz no se oye (mute, o el solo de otra voz)
         if (muted)
         {
-            g.setColour (juce::Colour (0xff07080c).withAlpha (0.45f));
-            g.fillRoundedRectangle (r, 14.0f);
+            g.setColour (juce::Colour (0xff07080c).withAlpha (0.5f));
+            g.fillRoundedRectangle (face, 14.0f);
         }
 
         // Botones M (mute) y S (solo)
@@ -138,13 +162,25 @@ void PadGrid::paint (juce::Graphics& g)
             const auto br = buttonBounds (v, solo).reduced (0.5f);
             const auto onCol = solo ? sky : yellow;
 
-            g.setColour (on ? onCol : panelHi);
+            phys::dropShadow (g, phys::rounded (br, 6.0f), 0.7f, 6, { 0, on ? 1 : 3 });
+            g.setGradientFill (juce::ColourGradient (juce::Colour (on ? 0xff22242f : 0xff23252f), br.getX(), br.getY(),
+                                                     juce::Colour (0xff121319), br.getX(), br.getBottom(), false));
             g.fillRoundedRectangle (br, 6.0f);
-            g.setColour (on ? onCol.brighter (0.2f) : outline);
-            g.drawRoundedRectangle (br, 6.0f, 1.0f);
-            g.setColour (on ? juce::Colour (0xff0b0c12) : textDim);
+            phys::bevel (g, br, 6.0f, on ? 0.08f : 0.16f, 0.4f);
+
+            // LED
+            const auto led = juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ br.getX() + 13.0f, br.getCentreY() });
+            if (on)
+            {
+                g.setColour (onCol.withAlpha (0.35f));
+                g.fillEllipse (led.expanded (4.0f));
+            }
+            g.setColour (on ? onCol : juce::Colour (0xff2c2f3c));
+            g.fillEllipse (led);
+
+            g.setColour (on ? onCol : textDim);
             g.setFont (font (11.0f, true));
-            g.drawText (solo ? "S" : "M", br, juce::Justification::centred);
+            g.drawText (solo ? "S" : "M", br.withTrimmedLeft (12.0f), juce::Justification::centred);
         }
     }
 }
@@ -244,10 +280,15 @@ void HitView::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().toFloat();
 
-    g.setColour (juce::Colour (0xff0a0b11));
-    g.fillRoundedRectangle (area, 12.0f);
-    g.setColour (outline.withAlpha (0.7f));
-    g.drawRoundedRectangle (area.reduced (0.5f), 12.0f, 1.0f);
+    // Pantalla hundida en el chasis: marco, vidrio oscuro y sombra interior
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff050508), area.getX(), area.getY(),
+                                             juce::Colour (0xff1c1e27), area.getX(), area.getBottom(), false));
+    g.fillRoundedRectangle (area, 14.0f);
+    const auto glass = area.reduced (5.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0f16), glass.getX(), glass.getY(),
+                                             juce::Colour (0xff07080c), glass.getX(), glass.getBottom(), false));
+    g.fillRoundedRectangle (glass, 10.0f);
+    phys::innerShadow (g, glass, 10.0f, 0.9f, 12, { 0, 4 });
 
     auto plot = area.reduced (16.0f, 14.0f);
     plot.removeFromTop (16.0f);
@@ -310,6 +351,19 @@ void HitView::paint (juce::Graphics& g)
     g.setFont (font (12.5f, true));
     g.drawText (juce::String (pulse::voiceName (voice)).toUpperCase(),
                 juce::Rectangle<float> (area.getX() + 26.0f, area.getY() + 10.0f, 200.0f, 22.0f), juce::Justification::centredLeft);
+
+    // Reflejo del vidrio
+    juce::Path refl;
+    refl.startNewSubPath (glass.getX(), glass.getY());
+    refl.lineTo (glass.getX() + glass.getWidth() * 0.55f, glass.getY());
+    refl.lineTo (glass.getX() + glass.getWidth() * 0.25f, glass.getBottom());
+    refl.lineTo (glass.getX(), glass.getBottom());
+    refl.closeSubPath();
+    juce::Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (phys::rounded (glass, 10.0f));
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.045f), glass.getX(), glass.getY(),
+                                             juce::Colours::white.withAlpha (0.0f), glass.getCentreX(), glass.getBottom(), false));
+    g.fillPath (refl);
 }
 
 } // namespace pulse::ui

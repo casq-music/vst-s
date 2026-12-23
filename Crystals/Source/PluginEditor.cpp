@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace crystals::ui;
@@ -139,22 +141,10 @@ void CrystalsEditor::noteClicked (int pitchClass)
 //==============================================================================
 void CrystalsEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: cinco barras luminosas y el nombre
-    const auto logo = headerArea.withWidth (40).withTrimmedTop (12).withTrimmedBottom (12).toFloat();
-    const float heights[5] = { 0.45f, 0.8f, 1.0f, 0.65f, 0.35f };
-    for (int i = 0; i < 5; ++i)
-    {
-        const float h = logo.getHeight() * heights[i];
-        const float x = logo.getX() + 4.0f + (float) i * 7.0f;
-        const auto c = accentAt ((float) i / 4.0f);
-        g.setColour (c.withAlpha (0.25f));
-        g.fillRect (x - 2.0f, logo.getCentreY() - h * 0.5f, 6.0f, h);
-        g.setColour (c);
-        g.fillRect (x, logo.getCentreY() - h * 0.5f, 2.0f, h);
-    }
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::crystals);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -169,8 +159,7 @@ void CrystalsEditor::paint (juce::Graphics& g)
     // Paneles
     auto drawPanel = [&g] (juce::Rectangle<int> r, const juce::String& title)
     {
-        g.setColour (panel);
-        g.fillRoundedRectangle (r.toFloat(), 16.0f);
+        casq::style::drawRecessedPanel (g, r.toFloat(), 16.0f);
         g.setColour (outline.withAlpha (0.8f));
         g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 16.0f, 1.0f);
 
@@ -182,6 +171,9 @@ void CrystalsEditor::paint (juce::Graphics& g)
     drawPanel (leftPanel,  "RESONANCE");
     drawPanel (midPanel,   "SCALE");
     drawPanel (rightPanel, "TUNING");
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void CrystalsEditor::resized()

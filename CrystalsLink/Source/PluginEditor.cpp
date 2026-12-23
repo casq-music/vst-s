@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace crystals::ui;
@@ -44,18 +46,10 @@ void CrystalsLinkEditor::timerCallback()
 
 void CrystalsLinkEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: un cristal (rombo) con una línea que sale (la conexión)
-    {
-        const auto logo = headerArea.withWidth (40).reduced (4, 10).toFloat();
-        juce::Path gem;
-        gem.addTriangle (logo.getCentreX(), logo.getY(), logo.getRight(), logo.getCentreY(), logo.getX(), logo.getCentreY());
-        gem.addTriangle (logo.getX(), logo.getCentreY(), logo.getRight(), logo.getCentreY(), logo.getCentreX(), logo.getBottom());
-        g.setGradientFill (juce::ColourGradient (cyan, logo.getX(), logo.getY(), violet, logo.getRight(), logo.getBottom(), false));
-        g.fillPath (gem);
-    }
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::crystalsLink);
 
     g.setColour (text);
     g.setFont (font (22.0f, true));
@@ -107,6 +101,9 @@ void CrystalsLinkEditor::paint (juce::Graphics& g)
         g.drawFittedText ("No Crystals on Link " + juce::String (ch) + " yet.\nIn Crystals: turn MIDI on and choose Link "
                               + juce::String (ch) + ".", s, juce::Justification::centred, 3);
     }
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void CrystalsLinkEditor::resized()

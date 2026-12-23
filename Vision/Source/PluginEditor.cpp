@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace vision::ui;
@@ -164,6 +166,7 @@ void VisionEditor::paintOverChildren (juce::Graphics& g)
     juce::Path dashed;
     juce::PathStrokeType (1.5f).createDashedStroke (dashed, p, dashes, 2);
     g.fillPath (dashed);
+
 }
 
 // En Windows, JUCE 8 dibuja con Direct2D: el trabajo real ocurre fuera de paint() y Vision no
@@ -340,46 +343,11 @@ void VisionEditor::layoutModules()
 //==============================================================================
 void VisionEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: un ojo con iris de colores
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
     auto logo = headerArea.withWidth (220).toFloat();
-    const auto eye = juce::Rectangle<float> (logo.getX() + 2, logo.getCentreY() - 11, 36, 22);
-    juce::Path almond;
-    almond.startNewSubPath (eye.getX(), eye.getCentreY());
-    almond.quadraticTo (eye.getCentreX(), eye.getY() - 6, eye.getRight(), eye.getCentreY());
-    almond.quadraticTo (eye.getCentreX(), eye.getBottom() + 6, eye.getX(), eye.getCentreY());
-    almond.closeSubPath();
-    // Contorno blanco con un brillo suave
-    g.setColour (white.withAlpha (0.14f));
-    g.strokePath (almond, juce::PathStrokeType (5.0f));
-    g.setColour (white);
-    g.strokePath (almond, juce::PathStrokeType (1.6f));
-
-    // Iris: anillo de colores CASQ
-    const auto iris = juce::Rectangle<float> (15, 15).withCentre (eye.getCentre());
-    const uint32_t ring[] { vision::palette::sky, vision::palette::green, vision::palette::yellow, vision::palette::pink, vision::palette::violet };
-    for (int k = 0; k < 5; ++k)
-    {
-        juce::Path seg;
-        const float a0 = (float) k / 5.0f * juce::MathConstants<float>::twoPi, a1 = (float) (k + 1) / 5.0f * juce::MathConstants<float>::twoPi;
-        seg.addPieSegment (iris, a0, a1 + 0.02f, 0.0f);
-        juce::ColourGradient cg (juce::Colour (ring[k]), iris.getCentreX() + std::sin (a0) * 7.5f, iris.getCentreY() - std::cos (a0) * 7.5f,
-                                 juce::Colour (ring[(k + 1) % 5]), iris.getCentreX() + std::sin (a1) * 7.5f, iris.getCentreY() - std::cos (a1) * 7.5f, false);
-        g.setGradientFill (cg);
-        g.fillPath (seg);
-    }
-    // Pupila de colores (no negra) con un borde oscuro fino para separarla
-    const auto pupil = iris.reduced (4.2f);
-    g.setColour (bgBottom.withAlpha (0.7f));
-    g.drawEllipse (pupil.expanded (0.6f), 1.0f);
-    juce::ColourGradient pg (yellow, pupil.getCentreX(), pupil.getCentreY(), pink, pupil.getRight(), pupil.getCentreY(), true);
-    pg.addColour (0.6, juce::Colour (vision::palette::pink));
-    g.setGradientFill (pg);
-    g.fillEllipse (pupil);
-    g.setColour (white);
-    g.fillEllipse (iris.getX() + 3.0f, iris.getY() + 2.5f, 2.5f, 2.5f);
+    casq::icons::draw (g, juce::Rectangle<float> (logo.getX(), logo.getCentreY() - 20.0f, 40.0f, 40.0f), casq::icons::Icon::vision);
 
     g.setColour (text);
     g.setFont (font (22.0f, true));
@@ -403,6 +371,9 @@ void VisionEditor::paint (juce::Graphics& g)
             g.drawText ("Turn on a module above", contentArea, juce::Justification::centred);
         }
     }
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void VisionEditor::resized()

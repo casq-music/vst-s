@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 #include "UI/Theme.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 
 using namespace pulse::ui;
 
@@ -78,29 +80,10 @@ void PulseEditor::selectVoice (int v)
 //==============================================================================
 void PulseEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Logo: ondas que se expanden desde un golpe
-    {
-        const auto r = headerArea.withWidth (40).withTrimmedTop (12).withTrimmedBottom (12).toFloat();
-        const auto c = r.getCentre();
-        const float R = r.getHeight() * 0.5f;
-        for (int k = 2; k >= 0; --k)
-        {
-            const float rad = R * (0.32f + 0.34f * (float) k);
-            const float a = 1.0f - 0.28f * (float) k;
-            juce::Path ring;
-            ring.addCentredArc (c.x, c.y, rad, rad, 0.0f, 0.0f, juce::MathConstants<float>::twoPi, true);
-            g.setColour (cyan.withAlpha (0.18f * a));
-            g.strokePath (ring, juce::PathStrokeType (5.0f));
-            g.setGradientFill (juce::ColourGradient (cyan.withAlpha (a), r.getX(), r.getY(),
-                                                     violet.withAlpha (a), r.getRight(), r.getBottom(), false));
-            g.strokePath (ring, juce::PathStrokeType (2.0f));
-        }
-        g.setGradientFill (juce::ColourGradient (cyan, c.x - 4.0f, c.y - 4.0f, violet, c.x + 4.0f, c.y + 4.0f, false));
-        g.fillEllipse (c.x - R * 0.14f, c.y - R * 0.14f, R * 0.28f, R * 0.28f);
-    }
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::pulse);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -113,10 +96,7 @@ void PulseEditor::paint (juce::Graphics& g)
                 juce::Justification::centredLeft);
 
     // Panel de controles de la voz
-    g.setColour (panel);
-    g.fillRoundedRectangle (knobPanel.toFloat(), 16.0f);
-    g.setColour (outline.withAlpha (0.8f));
-    g.drawRoundedRectangle (knobPanel.toFloat().reduced (0.5f), 16.0f, 1.0f);
+    casq::style::drawRecessedPanel (g, knobPanel.toFloat(), 16.0f);
 
     const auto col = voiceColour (selectedVoice);
     g.setColour (textDim);
@@ -129,6 +109,10 @@ void PulseEditor::paint (juce::Graphics& g)
     g.setFont (font (10.5f, true));
     g.drawText (juce::String (pulse::voiceName (selectedVoice)).toUpperCase() + "  /  " + noteName (pulse::voiceNote (selectedVoice)),
                 knobPanel.withTrimmedRight (18).withHeight (34), juce::Justification::centredRight);
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
+
 }
 
 void PulseEditor::resized()

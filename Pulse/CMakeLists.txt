@@ -44,6 +44,8 @@ target_sources(Pulse
         Source/UI/Knob.h
         Source/UI/Pads.cpp
         Source/UI/Pads.h
+        Source/UI/Physical.h
+        ../Common/CasqStyle.h
         ../Common/PresetManager.cpp
         ../Common/PresetManager.h
         ../Common/PresetBar.cpp

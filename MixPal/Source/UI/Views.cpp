@@ -1,5 +1,6 @@
 #include "Views.h"
 #include "Theme.h"
+#include "CasqStyle.h"
 #include "PluginProcessor.h"
 #include "Dsp/Chain.h"
 #include "Dsp/Profiles.h"
@@ -415,8 +416,7 @@ void TextPanel::setLines (const std::vector<juce::String>& l, int highlightFirst
 void TextPanel::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour (panel);
-    g.fillRoundedRectangle (bounds, 16.0f);
+    casq::style::drawRecessedPanel (g, bounds, 16.0f);
     g.setColour (outline.withAlpha (0.8f));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 16.0f, 1.0f);
 
@@ -450,6 +450,8 @@ void TextPanel::paint (juce::Graphics& g)
         g.fillEllipse ((float) row.getX(), (float) row.getY() + 6.0f, 5.0f, 5.0f);
         layout.draw (g, row.withTrimmedLeft (14).toFloat());
     }
+
+    casq::style::drawHalos (g, *this);
 }
 
 //==============================================================================
@@ -502,8 +504,7 @@ void TrackTable::update()
 void TrackTable::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour (panel);
-    g.fillRoundedRectangle (bounds, 16.0f);
+    casq::style::drawRecessedPanel (g, bounds, 16.0f);
     g.setColour (outline.withAlpha (0.8f));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 16.0f, 1.0f);
 
@@ -608,6 +609,8 @@ void TrackTable::paint (juce::Graphics& g)
             g.drawText (r.liveLufs > -70.0f ? juce::String (r.liveLufs, 1) + " LUFS" : "-", advice, juce::Justification::centredRight);
         }
     }
+
+    casq::style::drawHalos (g, *this);
 }
 
 } // namespace mixpal::ui

@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace spice::ui;
@@ -38,24 +40,10 @@ SpiceEditor::~SpiceEditor()
 
 void SpiceEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: una onda saturada luminosa y el nombre
-    const auto logo = headerArea.withWidth (40).withTrimmedTop (12).withTrimmedBottom (12).toFloat();
-    juce::Path wave;
-    for (int i = 0; i <= 40; ++i)
-    {
-        const float t = (float) i / 40.0f;
-        const float y = std::tanh (std::sin (t * juce::MathConstants<float>::twoPi) * 3.0f);
-        const float px = logo.getX() + t * logo.getWidth();
-        const float py = logo.getCentreY() - y * logo.getHeight() * 0.42f;
-        if (i == 0) wave.startNewSubPath (px, py); else wave.lineTo (px, py);
-    }
-    g.setColour (cyan.withAlpha (0.25f));
-    g.strokePath (wave, juce::PathStrokeType (6.0f));
-    g.setGradientFill (juce::ColourGradient (cyan, logo.getX(), 0.0f, violet, logo.getRight(), 0.0f, false));
-    g.strokePath (wave, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::spice);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -70,8 +58,7 @@ void SpiceEditor::paint (juce::Graphics& g)
     // Paneles (igual que en Crystals)
     auto drawPanel = [&g] (juce::Rectangle<int> r, const juce::String& title, const juce::String& subtitle)
     {
-        g.setColour (panel);
-        g.fillRoundedRectangle (r.toFloat(), 16.0f);
+        casq::style::drawRecessedPanel (g, r.toFloat(), 16.0f);
         g.setColour (outline.withAlpha (0.8f));
         g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 16.0f, 1.0f);
 
@@ -89,6 +76,9 @@ void SpiceEditor::paint (juce::Graphics& g)
 
     drawPanel (satPanel, "SATURATION", {});
     drawPanel (tonePanel, "TONE", "120 Hz  /  4.5 kHz");
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void SpiceEditor::resized()

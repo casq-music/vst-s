@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace balance::ui;
@@ -190,23 +192,10 @@ void BalanceEditor::refreshInfo (const DisplayCurves& d)
 //==============================================================================
 void BalanceEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: onda luminosa y nombre
-    const auto logo = juce::Rectangle<float> (18.0f, 22.0f, 40.0f, 32.0f);
-    juce::Path wave;
-    for (int i = 0; i <= 40; ++i)
-    {
-        const float x = logo.getX() + (float) i;
-        const float y = logo.getCentreY() - std::sin ((float) i / 40.0f * juce::MathConstants<float>::twoPi * 1.5f) * 11.0f
-                                              * (1.0f - std::fabs ((float) i / 20.0f - 1.0f) * 0.4f);
-        if (i == 0) wave.startNewSubPath (x, y); else wave.lineTo (x, y);
-    }
-    g.setColour (cyan.withAlpha (0.25f));
-    g.strokePath (wave, juce::PathStrokeType (6.0f));
-    g.setGradientFill (juce::ColourGradient (cyan, logo.getX(), 0.0f, violet, logo.getRight(), 0.0f, false));
-    g.strokePath (wave, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, juce::Rectangle<float> (18.0f, 18.0f, 40.0f, 40.0f), casq::icons::Icon::balance);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -217,10 +206,12 @@ void BalanceEditor::paint (juce::Graphics& g)
     g.drawText ("HEADPHONE CORRECTION", juce::Rectangle<int> (72, 44, 220, 16), juce::Justification::centredLeft);
 
     // Panel inferior
-    g.setColour (panel);
-    g.fillRoundedRectangle (bottomPanel.toFloat(), 16.0f);
+    casq::style::drawRecessedPanel (g, bottomPanel.toFloat(), 16.0f);
     g.setColour (outline.withAlpha (0.8f));
     g.drawRoundedRectangle (bottomPanel.toFloat().reduced (0.5f), 16.0f, 1.0f);
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void BalanceEditor::resized()

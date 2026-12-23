@@ -1,5 +1,6 @@
 #include "ModulePanel.h"
 #include "Theme.h"
+#include "CasqStyle.h"
 #include "../PluginProcessor.h"
 
 namespace apex::ui
@@ -180,8 +181,7 @@ void ModulePanel::timerCallback()
 void ModulePanel::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (panel);
-    g.fillRoundedRectangle (b, 16.0f);
+    casq::style::drawRecessedPanel (g, b, 16.0f);
     g.setColour (outline.withAlpha (0.8f));
     g.drawRoundedRectangle (b.reduced (0.5f), 16.0f, 1.0f);
 
@@ -209,6 +209,8 @@ void ModulePanel::paint (juce::Graphics& g)
     g.setFont (font (11.5f, true));
     auto meterArea = getLocalBounds().reduced (18, 10).withTrimmedTop (30).removeFromTop (18);
     g.drawText (meterText, meterArea, juce::Justification::centredLeft);
+
+    casq::style::drawHalos (g, *this);
 }
 
 void ModulePanel::resized()

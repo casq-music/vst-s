@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace mixpal::ui;
@@ -317,30 +319,10 @@ void MixPalEditor::timerCallback()
 //==============================================================================
 void MixPalEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: dos ondas que se encuentran (pistas que se ayudan)
-    {
-        const auto logo = headerArea.withWidth (44).reduced (2, 10).toFloat();
-        for (int k = 0; k < 2; ++k)
-        {
-            juce::Path p;
-            for (int i = 0; i <= 40; ++i)
-            {
-                const float t = (float) i / 40.0f;
-                const float x = logo.getX() + t * logo.getWidth();
-                const float y = logo.getCentreY() + std::sin (t * juce::MathConstants<float>::twoPi * 1.5f + (float) k * juce::MathConstants<float>::pi)
-                                                        * logo.getHeight() * 0.35f * (1.0f - std::abs (t - 0.5f));
-                if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
-            }
-            const auto c = k == 0 ? cyan : violet;
-            g.setColour (c.withAlpha (0.3f));
-            g.strokePath (p, juce::PathStrokeType (5.0f));
-            g.setColour (c);
-            g.strokePath (p, juce::PathStrokeType (1.8f));
-        }
-    }
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::mixpal);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -371,13 +353,15 @@ void MixPalEditor::paint (juce::Graphics& g)
     g.drawText (status, statusArea, juce::Justification::centredRight);
 
     // Panel de knobs
-    g.setColour (panel);
-    g.fillRoundedRectangle (knobPanel.toFloat(), 16.0f);
+    casq::style::drawRecessedPanel (g, knobPanel.toFloat(), 16.0f);
     g.setColour (outline.withAlpha (0.8f));
     g.drawRoundedRectangle (knobPanel.toFloat().reduced (0.5f), 16.0f, 1.0f);
     g.setColour (textDim);
     g.setFont (font (11.5f, true));
     g.drawText (hub ? "MASTER CONTROLS" : "PREVIEW CONTROLS", knobPanel.withTrimmedLeft (18).withHeight (34), juce::Justification::centredLeft);
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void MixPalEditor::resized()

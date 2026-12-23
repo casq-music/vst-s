@@ -1,0 +1,225 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+
+// Estilo "físico" compartido por los plugins CASQ: chasis negro mate, paneles hundidos,
+// cápsulas con luz de fondo (backlight) y knobs de dos niveles con una pestaña de color.
+// Todo se dibuja con vectores en el momento: no hay imágenes.
+namespace casq::style
+{
+    inline const juce::Colour violet { 0xffbd61ff };
+    inline const juce::Colour cyan   { 0xff61ffbd };
+
+    inline juce::Path rounded (juce::Rectangle<float> r, float radius)
+    {
+        juce::Path p;
+        p.addRoundedRectangle (r, radius);
+        return p;
+    }
+
+    inline void dropShadow (juce::Graphics& g, const juce::Path& shape, float alpha, int radius, juce::Point<int> offset)
+    {
+        juce::DropShadow (juce::Colours::black.withAlpha (alpha), radius, offset).drawForPath (g, shape);
+    }
+
+    // Bisel: luz arriba, sombra abajo (piezas que sobresalen)
+    inline void bevel (juce::Graphics& g, juce::Rectangle<float> r, float radius, float lightAlpha, float shadeAlpha)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (lightAlpha), r.getX(), r.getY(),
+                                                 juce::Colours::black.withAlpha (shadeAlpha), r.getX(), r.getBottom(), false));
+        g.drawRoundedRectangle (r.reduced (0.6f), radius, 1.2f);
+    }
+
+    // Sombra interior liviana (sin desenfoque, para que sea barata aunque se repinte seguido)
+    inline void innerShade (juce::Graphics& g, juce::Rectangle<float> r, float radius, float strength = 1.0f)
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (rounded (r, radius));
+        for (int i = 0; i < 4; ++i)
+        {
+            const float a = 0.22f * strength * (float) (4 - i) / 4.0f;
+            g.setColour (juce::Colours::black.withAlpha (a));
+            g.drawRoundedRectangle (r.translated (0.0f, 1.5f + (float) i * 1.5f).expanded (0.5f), radius, 2.5f);
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.drawRoundedRectangle (r.reduced (0.5f).translated (0.0f, -1.0f), radius, 1.0f);
+    }
+
+    // Chasis: el bloque negro mate de todo el plugin
+    inline void drawChassis (juce::Graphics& g, juce::Rectangle<float> bounds)
+    {
+        g.fillAll (juce::Colour (0xff030304));
+        const auto chassis = bounds.reduced (4.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff15161d), 0.0f, chassis.getY(),
+                                                 juce::Colour (0xff08090d), 0.0f, chassis.getBottom(), false));
+        g.fillRoundedRectangle (chassis, 22.0f);
+        bevel (g, chassis, 22.0f, 0.12f, 0.6f);
+    }
+
+    // Panel hundido en el chasis
+    inline void drawRecessedPanel (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0b0c11), 0.0f, r.getY(),
+                                                 juce::Colour (0xff111219), 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, radius);
+        innerShade (g, r, radius);
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.drawRoundedRectangle (r.reduced (0.5f).translated (0.0f, 1.0f), radius, 1.0f);
+    }
+
+    // Pantalla hundida: marco + vidrio oscuro
+    inline juce::Rectangle<float> drawScreen (juce::Graphics& g, juce::Rectangle<float> area, float radius)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff050508), area.getX(), area.getY(),
+                                                 juce::Colour (0xff1c1e27), area.getX(), area.getBottom(), false));
+        g.fillRoundedRectangle (area, radius);
+        const auto glass = area.reduced (4.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0f16), glass.getX(), glass.getY(),
+                                                 juce::Colour (0xff07080c), glass.getX(), glass.getBottom(), false));
+        g.fillRoundedRectangle (glass, juce::jmax (2.0f, radius - 4.0f));
+        innerShade (g, glass, juce::jmax (2.0f, radius - 4.0f), 1.3f);
+        return glass;
+    }
+
+    //==============================================================================
+    // Cápsula con luz de fondo: la cara se ilumina desde abajo con "glowColour".
+    // El halo de afuera lo pinta drawHalos() desde la ventana, para que no quede cortado.
+    inline void drawCapsule (juce::Graphics& g, juce::Rectangle<float> r, bool hover, bool down,
+                             bool active, juce::Colour glowColour = violet)
+    {
+        const float radius = r.getHeight() * 0.5f;
+        const auto shape = rounded (r, radius);
+        const float glow = active ? 1.0f : (hover ? 0.8f : 0.55f);
+
+        const auto top    = juce::Colour (down ? 0xff1d1c2a : (hover ? 0xff2d2b40 : 0xff27263a));
+        const auto bottom = juce::Colour (down ? 0xff15151f : 0xff191927);
+        g.setGradientFill (juce::ColourGradient (top, r.getX(), r.getY(), bottom, r.getX(), r.getBottom(), false));
+        g.fillPath (shape);
+
+        g.setGradientFill (juce::ColourGradient (glowColour.withAlpha (0.0f), r.getX(), r.getY(),
+                                                 glowColour.withAlpha ((active ? 0.26f : 0.16f) * glow), r.getX(), r.getBottom(), false));
+        g.fillPath (shape);
+
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (down ? 0.06f : 0.16f), r.getX(), r.getY(),
+                                                 juce::Colours::black.withAlpha (0.45f), r.getX(), r.getBottom(), false));
+        g.drawRoundedRectangle (r.reduced (0.6f), radius, 1.2f);
+
+        g.setGradientFill (juce::ColourGradient (glowColour.withAlpha (0.0f), r.getX(), r.getCentreY(),
+                                                 glowColour.withAlpha (0.55f * glow), r.getX(), r.getBottom(), false));
+        g.drawRoundedRectangle (r.reduced (0.6f), radius, 1.0f);
+
+        if (active)
+        {
+            g.setColour (glowColour.withAlpha (0.8f));
+            g.drawRoundedRectangle (r.reduced (1.2f), radius, 1.4f);
+        }
+    }
+
+    // Halo de luz detrás de una cápsula (se llama desde el componente que está DETRÁS de ella)
+    inline void drawHalo (juce::Graphics& g, juce::Rectangle<float> r, bool circle, juce::Colour colour, float amount = 1.0f)
+    {
+        r = r.reduced (1.0f, 2.0f);
+        if (circle) r = r.withSizeKeepingCentre (r.getHeight(), r.getHeight());
+        if (! g.clipRegionIntersects (r.expanded (20.0f).toNearestInt()))
+            return;
+        juce::Path p;
+        p.addRoundedRectangle (r, r.getHeight() * 0.5f);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 3 }).drawForPath (g, p);
+        juce::DropShadow (colour.withAlpha (0.55f * amount), 16, { 0, 2 }).drawForPath (g, p);
+        juce::DropShadow (colour.withAlpha (0.35f * amount), 6, { 0, 1 }).drawForPath (g, p);
+    }
+
+    inline bool isArrowButton (const juce::Component* c)
+    {
+        if (auto* tb = dynamic_cast<const juce::TextButton*> (c))
+            return tb->getButtonText() == "<" || tb->getButtonText() == ">";
+        return false;
+    }
+
+    // Color de acento de un botón on/off (si el botón tiene uno propio, ej. módulos de Vision)
+    inline juce::Colour toggleAccent (const juce::Button& b, juce::Colour fallback)
+    {
+        return b.isColourSpecified (juce::ToggleButton::tickColourId) ? b.findColour (juce::ToggleButton::tickColourId) : fallback;
+    }
+
+    // Pinta los halos de todos los menús y botones que hay dentro de "root" (llamar al final de su paint)
+    inline void drawHalos (juce::Graphics& g, juce::Component& root, juce::Colour toggleFallback = cyan)
+    {
+        std::function<void (juce::Component&)> walk = [&] (juce::Component& parent)
+        {
+            for (auto* c : parent.getChildren())
+            {
+                if (! c->isVisible())
+                    continue;
+
+                const auto area = root.getLocalArea (c, c->getLocalBounds()).toFloat();
+
+                if (dynamic_cast<juce::ComboBox*> (c) != nullptr)
+                    drawHalo (g, area, false, violet);
+                else if (auto* tg = dynamic_cast<juce::ToggleButton*> (c))
+                {
+                    const bool on = tg->getToggleState();
+                    drawHalo (g, area.reduced (2.0f, 1.0f), false, on ? toggleAccent (*tg, toggleFallback) : violet, on ? 1.0f : 0.4f);
+                }
+                else if (dynamic_cast<juce::TextButton*> (c) != nullptr)
+                    drawHalo (g, area, isArrowButton (c), violet);
+                else if (c->getNumChildComponents() > 0 && ! c->isOpaque())
+                    walk (*c);
+            }
+        };
+        walk (root);
+    }
+
+    //==============================================================================
+    // Knob de dos niveles: base ancha y baja + tapa con una pestaña de color que indica el valor
+    inline void drawKnobBody (juce::Graphics& g, juce::Point<float> centre, float baseRadius, float size,
+                              float angle, juce::Colour tabColour)
+    {
+        const auto base = juce::Rectangle<float> (baseRadius * 2.0f, baseRadius * 2.0f).withCentre (centre);
+        juce::Path basePath;
+        basePath.addEllipse (base);
+        dropShadow (g, basePath, 0.75f, juce::jmax (3, (int) (size * 0.10f)), { 0, (int) juce::jmax (2.0f, size * 0.035f) });
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff262833), centre.x, base.getY(),
+                                                 juce::Colour (0xff0d0e14), centre.x, base.getBottom(), false));
+        g.fillPath (basePath);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), centre.x, base.getY(),
+                                                 juce::Colours::black.withAlpha (0.4f), centre.x, base.getBottom(), false));
+        g.drawEllipse (base.reduced (0.6f), 1.2f);
+
+        const float capRadius = baseRadius * 0.66f;
+        const auto cap = juce::Rectangle<float> (capRadius * 2.0f, capRadius * 2.0f).withCentre (centre.translated (0.0f, -size * 0.012f));
+        juce::Path capPath;
+        capPath.addEllipse (cap);
+        dropShadow (g, capPath, 0.7f, juce::jmax (2, (int) (size * 0.07f)), { 0, (int) juce::jmax (2.0f, size * 0.03f) });
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3c4a), cap.getCentreX() - capRadius * 0.4f, cap.getY(),
+                                                 juce::Colour (0xff121319), cap.getCentreX() + capRadius * 0.3f, cap.getBottom(), true));
+        g.fillPath (capPath);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.20f), cap.getCentreX(), cap.getY(),
+                                                 juce::Colours::white.withAlpha (0.0f), cap.getCentreX(), cap.getCentreY(), false));
+        g.drawEllipse (cap.reduced (0.7f), 1.3f);
+
+        const float len = capRadius * 0.55f, wid = juce::jmax (3.0f, capRadius * 0.24f);
+        juce::Path tab;
+        tab.addRoundedRectangle (-wid * 0.5f, -capRadius * 1.02f, wid, len, wid * 0.35f);
+        tab.applyTransform (juce::AffineTransform::rotation (angle).translated (cap.getCentre()));
+        g.setColour (tabColour.withAlpha (0.35f));
+        g.strokePath (tab, juce::PathStrokeType (4.0f));
+        g.setGradientFill (juce::ColourGradient (tabColour.brighter (0.35f), cap.getCentreX(), cap.getY(),
+                                                 tabColour.darker (0.35f), cap.getCentreX(), cap.getBottom(), false));
+        g.fillPath (tab);
+    }
+
+    // Flecha < o > dibujada
+    inline void drawArrow (juce::Graphics& g, juce::Point<float> c, bool left, juce::Colour colour)
+    {
+        juce::Path arrow;
+        const float s = 4.5f, dir = left ? -1.0f : 1.0f;
+        arrow.startNewSubPath (c.x - dir * s * 0.5f, c.y - s);
+        arrow.lineTo (c.x + dir * s * 0.6f, c.y);
+        arrow.lineTo (c.x - dir * s * 0.5f, c.y + s);
+        g.setColour (colour);
+        g.strokePath (arrow, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}

@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "CasqStyle.h"
+#include "CasqIcons.h"
 #include "UI/Theme.h"
 
 using namespace mirror::ui;
@@ -200,31 +202,10 @@ void MirrorEditor::askType (const juce::String& name, std::function<void (mirror
 //==============================================================================
 void MirrorEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
-    g.fillAll();
+    casq::style::drawChassis (g, getLocalBounds().toFloat());
 
-    // Marca: barras reflejadas a ambos lados de una línea (un espejo)
-    {
-        const auto logo = headerArea.withWidth (44).withTrimmedTop (12).withTrimmedBottom (12).toFloat();
-        const float cx = logo.getCentreX();
-        const float heights[3] = { 1.0f, 0.62f, 0.34f };
-        for (int i = 0; i < 3; ++i)
-        {
-            const float h = logo.getHeight() * heights[i];
-            const float dx = 6.0f + (float) i * 6.5f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                const auto c = side < 0 ? cyan : violet;
-                const float x = cx + (float) side * dx;
-                g.setColour (c.withAlpha (0.25f));
-                g.fillRect (x - 2.0f, logo.getCentreY() - h * 0.5f, 5.0f, h);
-                g.setColour (c);
-                g.fillRect (x - 0.5f, logo.getCentreY() - h * 0.5f, 2.0f, h);
-            }
-        }
-        g.setColour (juce::Colours::white.withAlpha (0.8f));
-        g.fillRect (cx - 0.5f, logo.getY() - 2.0f, 1.0f, logo.getHeight() + 4.0f);
-    }
+    // Logo (mismo sistema de luces para todos los plugins CASQ)
+    casq::icons::draw (g, headerArea.withWidth (40).toFloat(), casq::icons::Icon::mirror);
 
     g.setColour (text);
     g.setFont (font (28.0f, true));
@@ -246,8 +227,7 @@ void MirrorEditor::paint (juce::Graphics& g)
     // Paneles
     auto drawPanel = [&g] (juce::Rectangle<int> r, const juce::String& title)
     {
-        g.setColour (panel);
-        g.fillRoundedRectangle (r.toFloat(), 16.0f);
+        casq::style::drawRecessedPanel (g, r.toFloat(), 16.0f);
         g.setColour (outline.withAlpha (0.8f));
         g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 16.0f, 1.0f);
 
@@ -260,6 +240,9 @@ void MirrorEditor::paint (juce::Graphics& g)
     drawPanel (timbrePanel, "TIMBRE");
     drawPanel (ampPanel,    "AMP");
     drawPanel (voicePanel,  "VOICE");
+
+    // Luz de fondo de menús y botones (backlight)
+    casq::style::drawHalos (g, *this);
 }
 
 void MirrorEditor::resized()
