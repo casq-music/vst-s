@@ -41,6 +41,14 @@ on:
         description: 'Usar los Windows ya compilados de este run (numero). Vacio = compilar Windows'
         required: false
         default: ''
+      mac_run:
+        description: 'Usar los Mac ya compilados de este run (numero). Vacio = compilar Mac'
+        required: false
+        default: ''
+      mac_runner:
+        description: 'Equipo Mac de GitHub (macos-15, macos-14, macos-26...). Siempre universal'
+        required: false
+        default: 'macos-15'
       macos:
         description: 'Compilar tambien para Mac'
         type: boolean
@@ -234,8 +242,8 @@ jobs:
   # libres y pedir uno por plugin hacía que se quedaran esperando hasta cancelarse.
   build-macos:
     needs: plan
-    if: github.event_name != 'workflow_dispatch' || inputs.macos || inputs.release != ''
-    runs-on: macos-15
+    if: github.event_name != 'workflow_dispatch' || (inputs.mac_run == '' && (inputs.macos || inputs.release != ''))
+    runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 180
 
     steps:
@@ -281,7 +289,7 @@ jobs:
   release:
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release != ''
-      && needs.build-macos.result == 'success'
+      && (needs.build-macos.result == 'success' || (needs.build-macos.result == 'skipped' && inputs.mac_run != ''))
       && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && inputs.windows_run != ''))
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
@@ -303,6 +311,16 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           pattern: '*-Windows-*'
+
+      - name: Descargar los Mac ya compilados (de otro run)
+        if: inputs.mac_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          run-id: ${{ inputs.mac_run }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          pattern: 'All-VST3-macOS-*'
 
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
