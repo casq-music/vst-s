@@ -82,7 +82,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VisionProcessor::createParam
 
     // Oscilloscope
     choice ("scWindow",  "Scope Window",  sa ({ "10 ms", "20 ms", "50 ms", "200 ms", "1 s", "4 s" }), 2);
-    choice ("scChannel", "Scope Channel", sa ({ "L / R", "Mid", "Side" }), 0);
+    choice ("scChannel", "Scope Channel", sa ({ "L / R", "Mid", "Side", "M / S" }), 0);
     choice ("scMode",    "Scope Mode",    sa ({ "Peak", "RMS" }), 0);
     toggle ("scTrigger", "Scope Trigger", true);
 

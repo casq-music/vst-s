@@ -380,11 +380,12 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         const float a = l[(size_t) i], b = r[(size_t) i];
         if (ch == 1) return 0.5f * (a + b);
         if (ch == 2) return 0.5f * (a - b);
+        if (ch == 3) return which == 0 ? 0.5f * (a + b) : 0.5f * (a - b);
         return which == 0 ? a : b;
     };
 
-    const int traces = ch == 0 ? 2 : 1;
-    const juce::Colour colours[2] { ch == 0 ? cyan : (ch == 1 ? sky : violet), pink };
+    const int traces = (ch == 0 || ch == 3) ? 2 : 1;
+    const juce::Colour colours[2] { ch == 0 ? cyan : (ch == 2 ? violet : sky), ch == 3 ? violet : pink };
 
     for (int t = traces - 1; t >= 0; --t)
     {
@@ -436,6 +437,15 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
             g.setColour (col.interpolatedWith (white, 0.3f).withAlpha (0.8f));
             g.strokePath (p, juce::PathStrokeType (0.8f));
         }
+    }
+
+    if (traces == 2)
+    {
+        g.setFont (font (10.0f, true));
+        g.setColour (colours[0]);
+        g.drawText (ch == 3 ? "MID" : "L", r2.withTrimmedRight (86).removeFromTop (13), juce::Justification::right);
+        g.setColour (colours[1]);
+        g.drawText (ch == 3 ? "SIDE" : "R", r2.withTrimmedRight (86).withTrimmedTop (13).removeFromTop (13), juce::Justification::right);
     }
 
     g.setFont (font (9.5f, true));

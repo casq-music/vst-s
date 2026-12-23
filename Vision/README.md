@@ -18,7 +18,7 @@ use the **mouse wheel** to zoom in and out. **Double-click** inside the module t
 | **Vectorscope** | Stereo image (mono = vertical, wide = horizontal), correlation | Lissajous / Polar, trail, auto gain, dot size, brightness |
 | **Loudness** | EBU R128: momentary, short term, integrated, LRA, true peak, PLR, history | Target (Streaming -14, Apple -16, Club -9, Loud -7, Broadcast -23), history length, reset on play |
 | **Meters** | Peak and RMS for L, R, Mid and Side, true peak, correlation and balance | Peak / RMS / both, range |
-| **Oscilloscope** | Waveform, steady with trigger for short windows | Window 10 ms to 4 s, channel, Peak / RMS envelope, trigger |
+| **Oscilloscope** | Waveform, steady with trigger for short windows | Window 10 ms to 4 s, channel (L/R, Mid, Side, M/S), Peak / RMS envelope, trigger |
 | **Stereo Bands** | Stereo width per frequency band, coloured by phase correlation | Number of bands |
 | **Notes** | Detected note, frequency and cents, 12-note chromagram and estimated key | Tuning reference (A4 = 432 to 444) |
 | **Visualizer** | Experimental: psychedelic scenes (Starburst, Tunnel, Ribbons, Kaleidoscope, Fountain) that react to the music and change at random | Fixed or random scene, how often it changes (or on drops) |
