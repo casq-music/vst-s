@@ -23,9 +23,36 @@ void PadGrid::setSelected (int v)
 
 juce::Rectangle<float> PadGrid::padBounds (int v) const
 {
-    const float gap = 10.0f;
-    const float w = ((float) getWidth() - gap * 7.0f) / 8.0f;
-    return { (float) v * (w + gap), 0.0f, w, (float) getHeight() };
+    // Margen alrededor para que el resplandor de los pads no quede cortado en los bordes
+    const float margin = 8.0f, gap = 10.0f;
+    const float w = ((float) getWidth() - margin * 2.0f - gap * 7.0f) / 8.0f;
+    return { margin + (float) v * (w + gap), margin, w, (float) getHeight() - buttonRowHeight - margin };
+}
+
+juce::Rectangle<float> PadGrid::buttonBounds (int v, bool solo) const
+{
+    const auto pad = padBounds (v);
+    auto row = juce::Rectangle<float> (pad.getX(), pad.getBottom() + 8.0f, pad.getWidth(), buttonRowHeight - 8.0f);
+    const float bw = (row.getWidth() - 6.0f) * 0.5f;
+    return solo ? row.withTrimmedLeft (bw + 6.0f) : row.withWidth (bw);
+}
+
+bool PadGrid::isOn (int v, const char* which) const
+{
+    if (auto* raw = processor.apvts.getRawParameterValue (PulseProcessor::paramId (v, which)))
+        return raw->load() > 0.5f;
+    return false;
+}
+
+void PadGrid::toggle (int v, const char* which)
+{
+    if (auto* prm = processor.apvts.getParameter (PulseProcessor::paramId (v, which)))
+    {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (isOn (v, which) ? 0.0f : 1.0f);
+        prm->endChangeGesture();
+    }
+    repaint();
 }
 
 void PadGrid::timerCallback()
@@ -44,6 +71,11 @@ void PadGrid::timerCallback()
         const float next = target > gl ? target : gl * 0.86f;
         if (std::abs (next - gl) > 0.002f) { gl = next; dirty = true; }
     }
+    juce::uint32 switches = 0;
+    for (int v = 0; v < 8; ++v)
+        switches |= (isOn (v, "mute") ? 1u : 0u) << (v * 2) | (isOn (v, "solo") ? 2u : 0u) << (v * 2);
+    if (switches != lastSwitches) { lastSwitches = switches; dirty = true; }
+
     if (dirty) repaint();
 }
 
@@ -55,6 +87,7 @@ void PadGrid::paint (juce::Graphics& g)
         const auto col = voiceColour (v);
         const float gl = glow[(size_t) v];
         const bool sel = v == selected;
+        const bool muted = processor.isMuted (v);
 
         // Resplandor exterior al sonar
         if (gl > 0.01f)
@@ -79,6 +112,7 @@ void PadGrid::paint (juce::Graphics& g)
         g.fillEllipse (dot);
 
         g.setColour (sel ? text : text.withAlpha (0.85f));
+        if (muted) g.setColour (textDim.withAlpha (0.7f));
         g.setFont (font (12.5f, true));
         g.drawFittedText (juce::String (pulse::voiceName (v)).toUpperCase(),
                           r.withTrimmedTop (r.getHeight() * 0.48f).withHeight (20.0f).toNearestInt(),
@@ -88,6 +122,30 @@ void PadGrid::paint (juce::Graphics& g)
         g.setFont (font (10.5f, true));
         g.drawText (noteName (pulse::voiceNote (v)), r.withTrimmedTop (r.getHeight() - 26.0f).withHeight (18.0f),
                     juce::Justification::centred);
+
+        // Velo oscuro si la voz no se oye (mute, o el solo de otra voz)
+        if (muted)
+        {
+            g.setColour (juce::Colour (0xff07080c).withAlpha (0.45f));
+            g.fillRoundedRectangle (r, 14.0f);
+        }
+
+        // Botones M (mute) y S (solo)
+        for (int b = 0; b < 2; ++b)
+        {
+            const bool solo = b == 1;
+            const bool on = isOn (v, solo ? "solo" : "mute");
+            const auto br = buttonBounds (v, solo).reduced (0.5f);
+            const auto onCol = solo ? sky : yellow;
+
+            g.setColour (on ? onCol : panelHi);
+            g.fillRoundedRectangle (br, 6.0f);
+            g.setColour (on ? onCol.brighter (0.2f) : outline);
+            g.drawRoundedRectangle (br, 6.0f, 1.0f);
+            g.setColour (on ? juce::Colour (0xff0b0c12) : textDim);
+            g.setFont (font (11.0f, true));
+            g.drawText (solo ? "S" : "M", br, juce::Justification::centred);
+        }
     }
 }
 
@@ -95,6 +153,13 @@ void PadGrid::mouseDown (const juce::MouseEvent& e)
 {
     for (int v = 0; v < 8; ++v)
     {
+        for (int b = 0; b < 2; ++b)
+            if (buttonBounds (v, b == 1).contains (e.position))
+            {
+                toggle (v, b == 1 ? "solo" : "mute");
+                return;
+            }
+
         const auto r = padBounds (v);
         if (r.contains (e.position))
         {
@@ -127,7 +192,7 @@ void HitView::setVoice (int v)
 void HitView::timerCallback()
 {
     const auto p = processor.readVoiceParams (voice);
-    const std::array<float, 7> now { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan };
+    const std::array<float, 8> now { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
     if (! haveShape || now != lastParams)
         recompute();
 }
@@ -135,7 +200,7 @@ void HitView::timerCallback()
 void HitView::recompute()
 {
     auto p = processor.readVoiceParams (voice);
-    lastParams = { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan };
+    lastParams = { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
     haveShape = true;
 
     // Se dibuja siempre a volumen y paneo neutros: lo que importa es la forma

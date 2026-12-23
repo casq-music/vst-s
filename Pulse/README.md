@@ -22,6 +22,11 @@ El Closed Hat corta al Open Hat, como en una batería real.
 
 ## Controles de cada sonido
 
+- **M / S** (debajo de cada pad): Mute y Solo. Si hay algún Solo activo, solo suenan los que tienen Solo.
+  Los pads apagados se ven oscuros, pero igual se iluminan al tocarlos
+- **Wave**: la forma de onda del sonido: Sine, Triangle, Saw, Square, Pulse, FM o Noise (ruido afinado).
+  Kick, toms, snare y perc: cambia el cuerpo. Hats: cambia los osciladores metálicos. Clap: le agrega un tono
+
 - **Tune**: afinación en semitonos (±24)
 - **Decay**: cuánto dura el golpe (10 ms a 4 s)
 - **Tone**: el carácter. Kick: cuánto barre el tono al inicio (el "punch"). Snare: cuerpo vs. ruido.

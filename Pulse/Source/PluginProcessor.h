@@ -52,6 +52,7 @@ public:
     // Lee los controles de una voz tal como están ahora
     pulse::VoiceParams readVoiceParams (int voice) const;
 
+    bool isMuted (int voice) const noexcept;    // apagada por mute, o por el solo de otra voz
     static juce::String paramId (int voice, const char* name) { return juce::String (pulse::voiceId (voice)) + "_" + name; }
 
 private:
@@ -59,7 +60,8 @@ private:
     static std::vector<casq::FactoryPreset> makeFactoryPresets();
 
     struct VoicePtrs { std::atomic<float>* tune; std::atomic<float>* decay; std::atomic<float>* tone; std::atomic<float>* snap;
-                       std::atomic<float>* drive; std::atomic<float>* level; std::atomic<float>* pan; };
+                       std::atomic<float>* drive; std::atomic<float>* level; std::atomic<float>* pan;
+                       std::atomic<float>* wave; std::atomic<float>* mute; std::atomic<float>* solo; };
     std::array<VoicePtrs, pulse::numVoices> voicePtrs {};
     std::atomic<float>* volumeParam = nullptr;
     std::atomic<float>* velSensParam = nullptr;

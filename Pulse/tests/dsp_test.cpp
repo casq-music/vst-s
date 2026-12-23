@@ -138,7 +138,39 @@ int main()
         check (allFinite (x) && allFinite (y) && peakOf (x) < 3.0, std::string (voiceName (v)) + ": extremos estables", peakOf (x));
     }
 
-    std::printf ("\n8) Mapa MIDI\n");
+    std::printf ("\n8) Todas las formas de onda en todas las voces: suenan, sin NaN y con volumen parejo\n");
+    for (int v = 0; v < numVoices; ++v)
+    {
+        auto p = defaultParams (v);
+        const double ref = peakOf (renderHit (v, p, 1.0));
+        double lo = 1e9, hi = 0; bool finite = true;
+        for (int w = 0; w < numWaves; ++w)
+        {
+            p.wave = w;
+            auto x = renderHit (v, p, 1.0);
+            finite = finite && allFinite (x);
+            const double pk = peakOf (x) / ref;
+            lo = std::min (lo, pk); hi = std::max (hi, pk);
+        }
+        check (finite && lo > 0.25 && hi < 2.5, std::string (voiceName (v)) + ": pico relativo min", lo);
+        check (finite && lo > 0.25 && hi < 2.5, std::string (voiceName (v)) + ": pico relativo max", hi);
+    }
+
+    std::printf ("\n9) Mute: la voz deja de oirse en pocos ms\n");
+    {
+        DrumEngine e; e.prepare (fs);
+        auto p = defaultParams (kick); p.decayMs = 2000; e.setParams (kick, p);
+        std::vector<float> l (48000, 0.0f), r (48000, 0.0f);
+        e.trigger (kick, 1.0f);
+        e.render (l.data(), r.data(), 4800);
+        e.setAudible (kick, false);
+        e.render (l.data() + 4800, r.data() + 4800, 48000 - 4800);
+        double after = 0;
+        for (int i = 4800 + 1440; i < 48000; ++i) after = std::max (after, (double) std::fabs (l[(size_t) i]));
+        check (after < 1.0e-3 && e.isActive (kick), "silencio 30 ms despues del mute (la voz sigue activa)", after);
+    }
+
+    std::printf ("\n10) Mapa MIDI\n");
     check (voiceForNote (36) == kick && voiceForNote (38) == snare && voiceForNote (42) == closedHat && voiceForNote (60) == -1, "notas GM", 1);
 
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");

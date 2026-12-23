@@ -39,6 +39,27 @@ inline const char* voiceId (int v)
     return (v >= 0 && v < numVoices) ? ids[v] : "";
 }
 
+// Formas de onda: cambian el oscilador de cada voz (en los hats, los 6 osciladores metálicos;
+// en el clap se mezcla con su ruido). "Noise" = ruido afinado a la nota de la voz.
+enum Wave { sine, triangle, saw, square, pulseWave, fm, noiseWave, numWaves };
+
+inline const char* waveName (int w)
+{
+    static const char* const names[numWaves] = { "Sine", "Triangle", "Saw", "Square", "Pulse", "FM", "Noise" };
+    return (w >= 0 && w < numWaves) ? names[w] : "";
+}
+
+// Onda por defecto de cada voz (la que tenía Pulse 1.0)
+inline int defaultWave (int v)
+{
+    switch (v)
+    {
+        case 2:  return noiseWave;           // clap
+        case 3: case 4: case 7: return square;   // hats y perc
+        default: return sine;
+    }
+}
+
 // Nota MIDI principal de cada voz (General MIDI, la misma que usa el Drum Rack de Live)
 inline int voiceNote (int v)
 {
@@ -66,11 +87,12 @@ inline int voiceForNote (int note)
 struct VoiceParams
 {
     float tune = 0.0f, decayMs = 300.0f, tone = 0.5f, snap = 0.3f, drive = 0.0f, levelDb = 0.0f, pan = 0.0f;
+    int wave = 0;
 
     bool operator== (const VoiceParams& o) const
     {
         return tune == o.tune && decayMs == o.decayMs && tone == o.tone && snap == o.snap
-            && drive == o.drive && levelDb == o.levelDb && pan == o.pan;
+            && drive == o.drive && levelDb == o.levelDb && pan == o.pan && wave == o.wave;
     }
     bool operator!= (const VoiceParams& o) const { return ! (*this == o); }
 };
@@ -91,6 +113,7 @@ inline VoiceParams defaultParams (int v)
         case perc:      p.decayMs = 220; p.tone = 0.50f; p.snap = 0.30f; p.drive = 0.00f; p.levelDb = -8; p.pan = -0.15f; break;
         default: break;
     }
+    p.wave = defaultWave (v);
     return p;
 }
 
@@ -145,6 +168,36 @@ namespace detail
         return (float) std::exp (-1.0 / std::max (1.0, seconds * fs));
     }
 
+    inline double polyBlep (double t, double dt) noexcept
+    {
+        if (t < dt)        { t /= dt; return t + t - t * t - 1.0; }
+        if (t > 1.0 - dt)  { t = (t - 1.0) / dt; return t * t + t + t + 1.0; }
+        return 0.0;
+    }
+
+    // Oscilador con antialiasing (polyBLEP). ph en 0..1, dt = frecuencia / fs.
+    // modPh: fase del modulador (solo FM). nz: ruido ya filtrado (solo Noise).
+    inline float osc (int wave, double ph, double dt, double modPh, float nz) noexcept
+    {
+        switch (wave)
+        {
+            case 1: { const double x = 4.0 * ph; return (float) (ph < 0.5 ? x - 1.0 : 3.0 - x); }       // triangle
+            case 2: return (float) ((2.0 * ph - 1.0 - polyBlep (ph, dt)) * 0.9);                          // saw
+            case 3: case 4:
+            {
+                const double width = wave == 3 ? 0.5 : 0.25;
+                double y = ph < width ? 1.0 : -1.0;
+                y += polyBlep (ph, dt);
+                double ph2 = ph - width; if (ph2 < 0.0) ph2 += 1.0;
+                y -= polyBlep (ph2, dt);
+                return (float) (y * (wave == 3 ? 0.62 : 0.72));
+            }
+            case 5: return (float) std::sin (twoPi * ph + 1.6 * std::sin (twoPi * modPh)) * 0.9f;        // FM
+            case 6: return nz;                                                                              // noise
+            default: return (float) std::sin (twoPi * ph);                                                 // sine
+        }
+    }
+
     inline float driveShape (float x, float drive) noexcept
     {
         if (drive <= 0.001f) return x;
@@ -167,6 +220,7 @@ public:
         }
         declickCoef = detail::tauCoef (fs, 0.003);
         chokeCoef = detail::tauCoef (fs, 0.004);
+        audibleCoef = 1.0f - detail::tauCoef (fs, 0.003);
     }
 
     void setParams (int v, const VoiceParams& p)
@@ -199,8 +253,9 @@ public:
         s.sweepEnv = 0.0f;
         s.chokeGain = 1.0f;
         s.ampCoef = detail::decayCoef (fs, std::max (5.0f, p.decayMs));
-        s.phase1 = s.phase2 = 0.0;
+        s.phase1 = s.phase2 = s.mod1 = s.mod2 = 0.0;
         for (auto& ph : s.metal) ph = 0.0;
+        for (auto& ph : s.metalMod) ph = 0.0;
         s.f1.reset(); s.f2.reset(); s.f3.reset();
 
         const double ratio = std::pow (2.0, (double) p.tune / 12.0);
@@ -276,6 +331,21 @@ public:
 
             default: break;
         }
+
+        // Ruido afinado para la onda "Noise": pasa banda en la nota de la voz
+        if (v == clap)
+            s.f3.setup (fs, s.base, 2.0);
+        else if (v == closedHat || v == openHat)
+            s.f3.setup (fs, 8000.0 * ratio, 0.8);
+        else
+            s.f3.setup (fs, s.base * 1.5, 3.0);
+    }
+
+    // Mute / solo: la voz sigue sonando por dentro (los pads se iluminan) pero no se oye
+    void setAudible (int v, bool shouldBeAudible)
+    {
+        if (v >= 0 && v < numVoices)
+            states[(size_t) v].audibleTarget = shouldBeAudible ? 1.0f : 0.0f;
     }
 
     // Suma la mezcla estereo a L y R (n muestras)
@@ -310,8 +380,9 @@ public:
                 if (std::fabs (s.carry) < 1.0e-7f) s.carry = 0.0f;
 
                 s.last = y;
-                left[i]  += y * gl;
-                right[i] += y * gr;
+                s.audible += (s.audibleTarget - s.audible) * audibleCoef;
+                left[i]  += y * gl * s.audible;
+                right[i] += y * gr * s.audible;
                 peak = std::max (peak, std::fabs (y) * gain);
             }
             s.meter = std::max (peak, s.meter * 0.85f);
@@ -326,11 +397,13 @@ private:
     {
         bool active = false, choking = false;
         double t = 0, base = 100, sweep = 0, phase1 = 0, phase2 = 0;
-        std::array<double, 6> metal {}, metalInc {};
+        std::array<double, 6> metal {}, metalInc {}, metalMod {};
+        double mod1 = 0, mod2 = 0;
         float vel = 1, amp = 0, ampCoef = 0, amp2 = 0, amp2Coef = 0;
         float sweepEnv = 0, sweepCoef = 0, clickEnv = 0, clickCoef = 0;
         float burstGap = 1, burstCoef = 0, chokeGain = 1.0f;
         float carry = 0, last = 0, meter = 0;
+        float audible = 1.0f, audibleTarget = 1.0f;
         VoiceParams p;
         detail::Noise noise;
         detail::Svf f1, f2, f3;
@@ -341,6 +414,15 @@ private:
         using namespace detail;
         float lp, bp, hp, y = 0.0f;
         const auto& p = s.p;
+        const int w = p.wave;
+
+        const float noiseGain = (v == kick || v == lowTom || v == highTom) ? 6.6f : 2.2f;
+        auto tonedNoise = [&s, noiseGain] () noexcept
+        {
+            float l3, b3, h3;
+            s.f3.process (s.noise.next(), l3, b3, h3);
+            return b3 * noiseGain;
+        };
 
         switch (v)
         {
@@ -349,7 +431,8 @@ private:
                 const double f = s.base * (1.0 + (s.sweep - 1.0) * s.sweepEnv);
                 s.sweepEnv *= s.sweepCoef;
                 s.phase1 += f / fs; if (s.phase1 >= 1.0) s.phase1 -= 1.0;
-                const float body = (float) std::sin (twoPi * s.phase1) * s.amp;
+                s.mod1 += f * 1.41 / fs; if (s.mod1 >= 1.0) s.mod1 -= 1.0;
+                const float body = osc (w, s.phase1, f / fs, s.mod1, w == noiseWave ? tonedNoise() : 0.0f) * s.amp;
                 s.f1.process (s.noise.next(), lp, bp, hp);
                 const float click = (hp * 0.6f + bp * 0.8f) * s.clickEnv * p.snap * 1.6f;
                 s.clickEnv *= s.clickCoef;
@@ -364,7 +447,11 @@ private:
                 s.sweepEnv *= s.sweepCoef;
                 s.phase1 += f / fs;          if (s.phase1 >= 1.0) s.phase1 -= 1.0;
                 s.phase2 += f * 1.62 / fs;   if (s.phase2 >= 1.0) s.phase2 -= 1.0;
-                const float body = ((float) std::sin (twoPi * s.phase1) * 0.65f + (float) std::sin (twoPi * s.phase2) * 0.35f) * s.amp2;
+                s.mod1 += f * 1.41 / fs;     if (s.mod1 >= 1.0) s.mod1 -= 1.0;
+                s.mod2 += f * 2.28 / fs;     if (s.mod2 >= 1.0) s.mod2 -= 1.0;
+                const float nzb = w == noiseWave ? tonedNoise() : 0.0f;
+                const float body = (osc (w, s.phase1, f / fs, s.mod1, nzb) * 0.65f
+                                    + osc (w, s.phase2, f * 1.62 / fs, s.mod2, nzb) * 0.35f) * s.amp2;
                 s.amp2 *= s.amp2Coef;
 
                 s.f1.process (s.noise.next(), lp, bp, hp);
@@ -398,7 +485,14 @@ private:
                 const float nz = s.noise.next();
                 s.f1.process (nz, lp, bp, hp);
                 float b2l, b2b, b2h; s.f2.process (nz, b2l, b2b, b2h);
-                y = (bp * 1.6f + b2b * 0.5f * p.tone) * env;
+                float tonal = 0.0f;
+                if (w != noiseWave)          // con otra onda, el clap gana un tono a la frecuencia del filtro
+                {
+                    s.phase1 += s.base / fs; if (s.phase1 >= 1.0) s.phase1 -= 1.0;
+                    s.mod1 += s.base * 1.41 / fs; if (s.mod1 >= 1.0) s.mod1 -= 1.0;
+                    tonal = osc (w, s.phase1, s.base / fs, s.mod1, 0.0f) * 0.45f;
+                }
+                y = ((bp * 1.6f + b2b * 0.5f * p.tone) * (w != noiseWave ? 0.7f : 1.0f) + tonal) * env;
                 break;
             }
 
@@ -406,13 +500,22 @@ private:
             case openHat:
             {
                 float metal = 0.0f;
-                for (int i = 0; i < 6; ++i)
+                if (w == noiseWave)
+                    metal = tonedNoise() * 0.4f;
+                else
                 {
-                    auto& ph = s.metal[(size_t) i];
-                    ph += s.metalInc[(size_t) i]; if (ph >= 1.0) ph -= 1.0;
-                    metal += ph < 0.5 ? 1.0f : -1.0f;
+                    for (int i = 0; i < 6; ++i)
+                    {
+                        auto& ph = s.metal[(size_t) i];
+                        const double inc = s.metalInc[(size_t) i];
+                        ph += inc; if (ph >= 1.0) ph -= 1.0;
+                        auto& mp = s.metalMod[(size_t) i];
+                        mp += inc * 1.41; if (mp >= 1.0) mp -= 1.0;
+                        metal += w == square ? (ph < 0.5 ? 1.0f : -1.0f)          // el 808 original: cuadradas sin suavizar
+                                             : osc (w, ph, inc, mp, 0.0f) * (w == sine || w == triangle ? 1.4f : 1.2f);
+                    }
+                    metal *= (1.0f / 6.0f);
                 }
-                metal *= (1.0f / 6.0f);
                 const float nz = s.noise.next();
                 const float src = metal * 0.75f + nz * (0.25f + 0.35f * p.tone);
                 s.f1.process (src, lp, bp, hp);
@@ -430,7 +533,8 @@ private:
                 const double f = s.base * (1.0 + s.sweep * s.sweepEnv);
                 s.sweepEnv *= s.sweepCoef;
                 s.phase1 += f / fs; if (s.phase1 >= 1.0) s.phase1 -= 1.0;
-                const float body = (float) std::sin (twoPi * s.phase1) * s.amp;
+                s.mod1 += f * 1.41 / fs; if (s.mod1 >= 1.0) s.mod1 -= 1.0;
+                const float body = osc (w, s.phase1, f / fs, s.mod1, w == noiseWave ? tonedNoise() : 0.0f) * s.amp;
                 s.f1.process (s.noise.next(), lp, bp, hp);
                 const float click = bp * s.clickEnv * p.snap * 1.2f;
                 s.clickEnv *= s.clickCoef;
@@ -443,7 +547,17 @@ private:
             {
                 s.phase1 += s.base / fs;          if (s.phase1 >= 1.0) s.phase1 -= 1.0;
                 s.phase2 += s.base * 1.4815 / fs; if (s.phase2 >= 1.0) s.phase2 -= 1.0;   // 540 / 800 como el 808
-                const float sq = ((s.phase1 < 0.5 ? 1.0f : -1.0f) + (s.phase2 < 0.5 ? 1.0f : -1.0f)) * 0.5f;
+                s.mod1 += s.base * 1.41 / fs;     if (s.mod1 >= 1.0) s.mod1 -= 1.0;
+                s.mod2 += s.base * 2.09 / fs;     if (s.mod2 >= 1.0) s.mod2 -= 1.0;
+                float sq;
+                if (w == square)                  // el cencerro del 808: cuadradas sin suavizar
+                    sq = ((s.phase1 < 0.5 ? 1.0f : -1.0f) + (s.phase2 < 0.5 ? 1.0f : -1.0f)) * 0.5f;
+                else
+                {
+                    const float nzp = w == noiseWave ? tonedNoise() : 0.0f;
+                    const float boost = (w == sine || w == triangle) ? 1.3f : 0.6f;   // las suaves tienen menos armonicos en la banda del filtro
+                    sq = (osc (w, s.phase1, s.base / fs, s.mod1, nzp) + osc (w, s.phase2, s.base * 1.4815 / fs, s.mod2, nzp)) * boost;
+                }
                 s.f1.process (sq, lp, bp, hp);
                 const float env = s.amp * 0.6f + s.amp2 * 0.4f;
                 s.amp2 *= s.amp2Coef;
@@ -468,7 +582,7 @@ private:
     }
 
     double fs = 44100.0;
-    float master = 1.0f, declickCoef = 0.99f, chokeCoef = 0.99f;
+    float master = 1.0f, declickCoef = 0.99f, chokeCoef = 0.99f, audibleCoef = 0.01f;
     bool paramsSet = false;
     std::array<VoiceParams, numVoices> params {};
     std::array<State, numVoices> states {};

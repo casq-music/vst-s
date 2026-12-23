@@ -21,6 +21,9 @@ PulseProcessor::PulseProcessor()
         vp.drive = apvts.getRawParameterValue (paramId (v, "drive"));
         vp.level = apvts.getRawParameterValue (paramId (v, "level"));
         vp.pan   = apvts.getRawParameterValue (paramId (v, "pan"));
+        vp.wave  = apvts.getRawParameterValue (paramId (v, "wave"));
+        vp.mute  = apvts.getRawParameterValue (paramId (v, "mute"));
+        vp.solo  = apvts.getRawParameterValue (paramId (v, "solo"));
         uiTrigger[(size_t) v].store (0.0f);
         levels[(size_t) v].store (0.0f);
         hits[(size_t) v].store (0);
@@ -72,6 +75,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout PulseProcessor::createParame
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { paramId (v, "pan"), 1 }, name + " Pan",
             juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), d.pan * 100.0f));
+
+        juce::StringArray waves;
+        for (int w = 0; w < numWaves; ++w)
+            waves.add (waveName (w));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { paramId (v, "wave"), 1 }, name + " Wave", waves, d.wave));
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { paramId (v, "mute"), 1 }, name + " Mute", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { paramId (v, "solo"), 1 }, name + " Solo", false));
     }
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -197,6 +211,7 @@ pulse::VoiceParams PulseProcessor::readVoiceParams (int v) const
     p.drive   = vp.drive->load() * 0.01f;
     p.levelDb = vp.level->load();
     p.pan     = vp.pan->load() * 0.01f;
+    p.wave    = juce::jlimit (0, numWaves - 1, (int) vp.wave->load());
     return p;
 }
 
@@ -205,6 +220,15 @@ float PulseProcessor::velocityFor (int midiVelocity) const
     const float sens = juce::jlimit (0.0f, 1.0f, velSensParam->load() * 0.01f);
     const float v = juce::jlimit (0.0f, 1.0f, (float) midiVelocity / 127.0f);
     return 1.0f - sens + sens * v;
+}
+
+bool PulseProcessor::isMuted (int voice) const noexcept
+{
+    bool anySolo = false;
+    for (const auto& vp : voicePtrs)
+        anySolo = anySolo || vp.solo->load() > 0.5f;
+    const auto& vp = voicePtrs[(size_t) voice];
+    return anySolo ? vp.solo->load() < 0.5f : vp.mute->load() > 0.5f;
 }
 
 void PulseProcessor::triggerFromUi (int voice, float velocity)
@@ -225,6 +249,16 @@ void PulseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     for (int v = 0; v < numVoices; ++v)
         engine.setParams (v, readVoiceParams (v));
+    // Mute / solo: si hay algún solo, solo se oyen los que tienen solo
+    bool anySolo = false;
+    for (const auto& vp : voicePtrs)
+        anySolo = anySolo || vp.solo->load() > 0.5f;
+    for (int v = 0; v < numVoices; ++v)
+    {
+        const auto& vp = voicePtrs[(size_t) v];
+        engine.setAudible (v, anySolo ? vp.solo->load() > 0.5f : vp.mute->load() < 0.5f);
+    }
+
     engine.setMasterGain (juce::Decibels::decibelsToGain (volumeParam->load(), -100.0f));
 
     auto hit = [this] (int v, float vel)

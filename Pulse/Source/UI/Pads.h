@@ -27,11 +27,16 @@ public:
 private:
     void timerCallback() override;
     juce::Rectangle<float> padBounds (int v) const;
+    juce::Rectangle<float> buttonBounds (int v, bool solo) const;
+    void toggle (int v, const char* which);
+    bool isOn (int v, const char* which) const;
+    static constexpr float buttonRowHeight = 30.0f;
 
     PulseProcessor& processor;
     int selected = 0;
     std::array<float, 8> glow {};
     std::array<int, 8> lastHits {};
+    juce::uint32 lastSwitches = 0;
 };
 
 // Dibujo de la forma del golpe de la voz seleccionada (se recalcula al mover un control)
@@ -52,7 +57,7 @@ private:
     bool haveShape = false;
     float lengthSeconds = 1.0f;
     std::vector<float> highs, lows;     // máximo y mínimo por columna (-1..1)
-    std::array<float, 7> lastParams {};
+    std::array<float, 8> lastParams {};
 };
 
 } // namespace pulse::ui

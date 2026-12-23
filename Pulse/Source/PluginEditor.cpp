@@ -36,12 +36,19 @@ PulseEditor::PulseEditor (PulseProcessor& p)
 
     pads.onSelect = [this] (int v) { selectVoice (v); };
 
-    setSize (900, 600);
+    for (int w = 0; w < pulse::numWaves; ++w)
+        waveBox.addItem (pulse::waveName (w), w + 1);
+    waveBox.setJustificationType (juce::Justification::centred);
+    waveBox.setTooltip ("Wave");
+    addAndMakeVisible (waveBox);
+
+    setSize (900, 628);
     selectVoice (0);
 }
 
 PulseEditor::~PulseEditor()
 {
+    waveAttachment.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -59,6 +66,10 @@ void PulseEditor::selectVoice (int v)
                                                         d.title, d.unit, d.decimals);
         addAndMakeVisible (*voiceKnobs[i]);
     }
+
+    waveAttachment.reset();
+    waveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.apvts, PulseProcessor::paramId (selectedVoice, "wave"), waveBox);
 
     layoutVoiceKnobs();
     repaint();
@@ -111,6 +122,9 @@ void PulseEditor::paint (juce::Graphics& g)
     g.setColour (textDim);
     g.setFont (font (11.5f, true));
     g.drawText ("SOUND", knobPanel.withTrimmedLeft (18).withHeight (34), juce::Justification::centredLeft);
+    g.setColour (textDim.withAlpha (0.7f));
+    g.setFont (font (10.5f, true));
+    g.drawText ("WAVE", knobPanel.withTrimmedLeft (86).withWidth (50).withHeight (34), juce::Justification::centredLeft);
     g.setColour (col.withAlpha (0.9f));
     g.setFont (font (10.5f, true));
     g.drawText (juce::String (pulse::voiceName (selectedVoice)).toUpperCase() + "  /  " + noteName (pulse::voiceNote (selectedVoice)),
@@ -131,8 +145,8 @@ void PulseEditor::resized()
         presetBar.setBounds (h.withSizeKeepingCentre (juce::jmin (h.getWidth(), 380), 32));
     }
 
-    area.removeFromTop (12);
-    pads.setBounds (area.removeFromTop (118));
+    area.removeFromTop (4);
+    pads.setBounds (area.removeFromTop (154).expanded (8, 0));   // incluye el margen del resplandor
     area.removeFromTop (14);
 
     hitView.setBounds (area.removeFromLeft (330));
@@ -146,6 +160,8 @@ void PulseEditor::layoutVoiceKnobs()
 {
     if (knobPanel.isEmpty() || voiceKnobs[0] == nullptr)
         return;
+
+    waveBox.setBounds (knobPanel.getX() + 126, knobPanel.getY() + 6, 130, 24);
 
     auto inner = knobPanel.reduced (14);
     inner.removeFromTop (30);
