@@ -12,7 +12,9 @@ Each module has its own options in the `•••` menu.
 in its `•••` menu. The order is saved with your project.
 
 **Zoom:** in the Spectrum (frequency, around the mouse), Vectorscope, Oscilloscope (amplitude) and Visualizer,
-use the **mouse wheel** to zoom in and out. **Double-click** inside the module to go back to 1x.
+use the **mouse wheel** to zoom in and out.
+
+**Reset:** double-click inside a module to restart its display (history, peaks, trails, loudness measurement) and its zoom.
 
 | Module | What it shows | Options |
 |---|---|---|

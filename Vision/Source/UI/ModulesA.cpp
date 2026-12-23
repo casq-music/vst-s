@@ -85,11 +85,16 @@ void Module::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (e.y < kHeader && ! menuButton.contains (e.getPosition()) && onToggleSolo)
         onToggleSolo (moduleIndex);
-    else if (e.y >= kHeader && ! zoomRange().isEmpty() && std::abs (zoom() - 1.0f) > 0.001f)
+    else if (e.y >= kHeader)
     {
-        const float old = zoom();
-        setZoom (1.0f);
-        zoomChanged (old, e.getPosition());
+        resetDisplay();
+        if (! zoomRange().isEmpty() && std::abs (zoom() - 1.0f) > 0.001f)
+        {
+            const float old = zoom();
+            setZoom (1.0f);
+            zoomChanged (old, e.getPosition());
+        }
+        repaint();
     }
 }
 

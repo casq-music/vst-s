@@ -42,6 +42,8 @@ protected:
     virtual void handleExtraMenuItem (int) {}
 
     // Zoom con la rueda del mouse (se guarda con el proyecto). Doble clic en el área = volver a 1x.
+    // Doble clic en el área del módulo: reinicia el gráfico (historial, picos, estelas) y el zoom
+    virtual void resetDisplay() {}
     virtual juce::Range<float> zoomRange() const { return {}; }      // vacío = sin zoom
     virtual void zoomChanged (float /*oldZoom*/, juce::Point<int> /*mouse*/) {}
     float zoom() const;
@@ -107,6 +109,7 @@ private:
     float viewLo() const;
     float viewHi() const;
 
+    void resetDisplay() override { a.db.clear(); b.db.clear(); flash = 0.0f; }
     Curve a, b;
     std::vector<float> scratch, sum;
     bool twoCurves = false;
@@ -127,6 +130,7 @@ private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
     void writeColumn (const std::vector<float>& power, double fs, int fftSize);
 
+    void resetDisplay() override { image = {}; writeX = 0; nextAt = 0; }
     juce::Image image;
     int writeX = 0;
     uint64_t nextAt = 0;
@@ -149,6 +153,7 @@ private:
 
     juce::Range<float> zoomRange() const override { return { 0.25f, 16.0f }; }
 
+    void resetDisplay() override { image = {}; gainPeak = 0.5f; sLL = sRR = sLR = 0.0f; correlation = 1.0f; }
     juce::Image image;
     float gainPeak = 0.5f, correlation = 1.0f, sLL = 0, sRR = 0, sLR = 0, glow = 0.0f;
 };
@@ -166,6 +171,7 @@ private:
     void handleExtraMenuItem (int) override;
     float target() const;
 
+    void resetDisplay() override;
     std::vector<float> histM, histS;                 // 10 Hz
     int histPos = 0, histCount = 0;
     double tick = 0.0;
@@ -183,6 +189,7 @@ public:
 private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
 
+    void resetDisplay() override { meters = {}; tpL = tpR = -120.0f; cLL = cRR = cLR = 0.0; corr = 1.0f; balance = 0.0f; }
     struct Meter { float peak = -120, rms = -120, hold = -120, holdAge = 0; double ms = 0; };
     std::array<Meter, 4> meters;                      // L R M S
     float tpL = -120, tpR = -120, tpHoldAge = 0;
@@ -202,6 +209,7 @@ private:
 
     juce::Range<float> zoomRange() const override { return { 0.5f, 32.0f }; }
 
+    void resetDisplay() override { prevShape.clear(); peak = 0.0f; }
     std::vector<float> l, r, trig, prevShape;
     int shown = 0, start = 0;
     float peak = 0.0f;
@@ -217,6 +225,7 @@ public:
 private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
 
+    void resetDisplay() override { width.clear(); corr.clear(); level.clear(); }
     std::vector<StereoBand> bands;
     std::vector<float> width, corr, level;
 };
@@ -231,6 +240,7 @@ public:
 private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
 
+    void resetDisplay() override { recent = {}; freq = cents = clarity = 0.0f; note = -1; lostFor = 10.0f; chromaFast = {}; chromaSlow = {}; key = {}; }
     PitchDetector detector;
     std::vector<float> mono, bufL, bufR;
     std::array<float, 5> recent {};
@@ -258,6 +268,7 @@ private:
     enum Scene { starburst = 0, tunnel, ribbons, kaleidoscope, fountain, numScenes };
     juce::Range<float> zoomRange() const override { return { 0.3f, 4.0f }; }
 
+    void resetDisplay() override { front = {}; back = {}; particles.clear(); }
     juce::Image front, back;
     int scene = starburst;
     double sceneTime = 0.0, sceneLength = 30.0, time = 0.0, sinceBeat = 1.0, labelTime = 0.0;

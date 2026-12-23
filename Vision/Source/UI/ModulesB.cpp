@@ -59,6 +59,14 @@ void LoudnessModule::handleExtraMenuItem (int id)
         proc.requestLoudnessReset();
 }
 
+void LoudnessModule::resetDisplay()
+{
+    std::fill (histM.begin(), histM.end(), -120.0f);
+    std::fill (histS.begin(), histS.end(), -120.0f);
+    histCount = 0;
+    proc.requestLoudnessReset();
+}
+
 void LoudnessModule::update (Engine& e)
 {
     auto& L = proc.loudness;
