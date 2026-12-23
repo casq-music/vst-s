@@ -21,7 +21,7 @@ use the **mouse wheel** to zoom in and out. **Double-click** inside the module t
 | **Oscilloscope** | Waveform, steady with trigger for short windows | Window 10 ms to 4 s, channel (L/R, Mid, Side, M/S), Peak / RMS envelope, trigger |
 | **Stereo Bands** | Stereo width per frequency band, coloured by phase correlation | Number of bands |
 | **Notes** | Detected note, frequency and cents, 12-note chromagram and estimated key | Tuning reference (A4 = 432 to 444) |
-| **Visualizer** | Experimental: psychedelic scenes (Starburst, Tunnel, Ribbons, Kaleidoscope, Fountain) that react to the music and change at random | Fixed or random scene, how often it changes (or on drops) |
+| **Visualizer** | Experimental: psychedelic scenes (Starburst, Tunnel, Ribbons, Kaleidoscope, Fountain) that react to the music and change at random | Fixed or random scene, how often it changes (every 15/30/60 s, on drops, or never) |
 
 ## Quality
 

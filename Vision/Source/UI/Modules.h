@@ -94,6 +94,8 @@ private:
 
     juce::Range<float> zoomRange() const override { return { 1.0f, 20.0f }; }
     void zoomChanged (float oldZoom, juce::Point<int> mouse) override;
+    // Área del gráfico: los números van afuera (izquierda dB, abajo Hz) para no tapar la curva
+    static juce::Rectangle<int> plotArea (juce::Rectangle<int> c) { return c.withTrimmedLeft (30).withTrimmedBottom (15); }
     // Rango de frecuencias visible (según zoom y centro)
     float viewLo() const;
     float viewHi() const;

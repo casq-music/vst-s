@@ -49,7 +49,7 @@ void VisualizerModule::pickScene (bool random)
         scene = next;
     }
     static const double lengths[] { 15.0, 30.0, 60.0, 40.0 };
-    sceneLength = lengths[juce::jlimit (0, 3, choice ("vzChange"))] * std::uniform_real_distribution<double> (0.8, 1.25) (rng);
+    sceneLength = lengths[juce::jlimit (0, 3, juce::jmin (3, choice ("vzChange")))] * std::uniform_real_distribution<double> (0.8, 1.25) (rng);
     sceneTime = 0.0;
     labelTime = 0.0;
 }
@@ -115,7 +115,7 @@ void VisualizerModule::update (Engine& e)
     {
         if (scene != fixed - 1) pickScene (false);
     }
-    else
+    else if (choice ("vzChange") != 4)          // 4 = Never: se queda en la escena actual
     {
         const bool drops = choice ("vzChange") == 3;
         const bool drop = isBeat && level - levelSlow > 0.12f && sceneTime > 8.0;

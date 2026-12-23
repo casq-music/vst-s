@@ -266,7 +266,7 @@ float SpectrumModule::viewHi() const
 void SpectrumModule::zoomChanged (float oldZoom, juce::Point<int> mouse)
 {
     // Mantener fija la frecuencia bajo el mouse
-    const auto area = content();
+    const auto area = plotArea (content());
     const float tx = juce::jlimit (0.0f, 1.0f, (float) (mouse.x - area.getX()) / (float) juce::jmax (1, area.getWidth()));
     const float oldSpan = 1.0f / oldZoom, newSpan = 1.0f / zoom();
     const float oldC = juce::jlimit (oldSpan * 0.5f, 1.0f - oldSpan * 0.5f, (float) proc.apvts.state.getProperty ("specCentre", 0.5f));
@@ -360,7 +360,7 @@ void SpectrumModule::ballistics (Curve& c, const std::vector<float>& fresh, bool
 
 void SpectrumModule::update (Engine& e)
 {
-    width = juce::jmax (8, content().getWidth());
+    width = juce::jmax (8, plotArea (content()).getWidth());
     fs = e.sampleRate();
     const auto& s = e.spectrum();
     fftN = s.size();
@@ -404,8 +404,9 @@ void SpectrumModule::update (Engine& e)
     energyAvg += (edb - energyAvg) * (1.0f - std::exp (-dt / 1.5f));
 }
 
-void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
+void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> fullArea)
 {
+    const auto area = plotArea (fullArea);
     const auto r = area.toFloat();
     static const float ranges[] { 60.0f, 80.0f, 100.0f, 120.0f };
     const float range = ranges[juce::jlimit (0, 3, choice ("specRange"))];
@@ -419,8 +420,8 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         const float y = yFor (db);
         g.setColour (outline.withAlpha (0.35f));
         g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
-        g.setColour (textDim.withAlpha (0.7f));
-        g.drawText (juce::String ((int) db), juce::Rectangle<float> (r.getX() + 2, y + 1, 30, 11), juce::Justification::left);
+        g.setColour (textDim.withAlpha (0.8f));
+        g.drawText (juce::String ((int) db), juce::Rectangle<float> ((float) fullArea.getX(), y - 6, 26, 12), juce::Justification::right);
     }
     drawFreqGrid (g, r, false, viewLo(), viewHi());
 
@@ -504,10 +505,13 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
             glowStroke (g, curvePath (b.db, false), c2, 1.5f, 0.4f + flash);
         }
         g.setFont (font (10.0f, true));
+        auto legend = juce::Rectangle<float> (r.getRight() - 44, r.getY() + 22, 40, 30);
+        g.setColour (bgBottom.withAlpha (0.7f));
+        g.fillRoundedRectangle (legend, 3.0f);
         g.setColour (c1);
-        g.drawText (lr ? "L" : "MID", r.withTrimmedRight (8).removeFromTop (14), juce::Justification::right);
+        g.drawText (lr ? "L" : "MID", legend.removeFromTop (15), juce::Justification::centred);
         g.setColour (c2);
-        g.drawText (lr ? "R" : "SIDE", r.withTrimmedRight (8).withTrimmedTop (14).removeFromTop (14), juce::Justification::right);
+        g.drawText (lr ? "R" : "SIDE", legend, juce::Justification::centred);
     }
 
     if (flag ("specHold"))
@@ -528,17 +532,21 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
             if (f < lo || f > hi || ! (dense || m == 1.0f || m == 2.0f || m == 5.0f)) continue;
             const float x = r.getX() + freqToNorm (f, lo, hi) * r.getWidth();
             const auto label = f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f);
-            auto box = juce::Rectangle<float> (x - 14, r.getBottom() - 13, 28, 12);
-            g.setColour (bgBottom.withAlpha (0.55f));
-            g.fillRoundedRectangle (box, 3.0f);
-            g.setColour (white.withAlpha (0.85f));
+            auto box = juce::Rectangle<float> (juce::jlimit (r.getX() - 14.0f, r.getRight() - 24.0f, x - 14.0f), r.getBottom() + 2, 28, 12);
+            g.setColour (textDim.withAlpha (0.9f));
             g.drawText (label, box, juce::Justification::centred);
         }
     }
 
     g.setFont (font (9.5f, true));
     g.setColour (textDim);
-    g.drawText (choice ("specMode") == 0 ? "PEAK" : "RMS", r.withTrimmedLeft (36).removeFromTop (12), juce::Justification::left);
+    {
+        auto tag = juce::Rectangle<float> (r.getX() + 4, r.getY() + 3, 34, 13);
+        g.setColour (bgBottom.withAlpha (0.7f));
+        g.fillRoundedRectangle (tag, 3.0f);
+        g.setColour (textDim);
+        g.drawText (choice ("specMode") == 0 ? "PEAK" : "RMS", tag, juce::Justification::centred);
+    }
 }
 
 //==============================================================================
