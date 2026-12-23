@@ -9,4 +9,4 @@ part of an export. Open it and follow the setup steps it shows (virtual audio ca
 If Windows shows a SmartScreen warning: More info > Run anyway
 (or right-click the zip > Properties > Unblock before unzipping).
 
-When updating, delete the old .vst3 folders first.
+When updating, close your DAW first, then copy the new folders over the old ones and replace.

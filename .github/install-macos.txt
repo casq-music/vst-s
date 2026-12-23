@@ -7,4 +7,4 @@ CASQ Plugins - macOS (universal: Intel and Apple Silicon)
    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Spice.vst3
 3. Rescan plugins in your DAW.
 
-When updating, delete the old .vst3 files first.
+When updating, close your DAW first, then copy the new folders over the old ones and replace.
