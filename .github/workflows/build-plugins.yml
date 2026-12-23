@@ -15,6 +15,7 @@ on:
       - 'Mirror/**'
       - 'MixPal/**'
       - 'Vision/**'
+      - 'Pulse/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
@@ -27,6 +28,7 @@ on:
       - 'Mirror/**'
       - 'MixPal/**'
       - 'Vision/**'
+      - 'Pulse/**'
   workflow_dispatch:
     inputs:
       release:
@@ -78,7 +80,7 @@ jobs:
           WANTED: ${{ inputs.plugins }}
           RELEASE: ${{ inputs.release }}
         run: |
-          ALL="Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision"
+          ALL="Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision Pulse"
           PICK=""
           if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$' && git cat-file -e "$BEFORE" 2>/dev/null; then
             CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
@@ -198,6 +200,20 @@ jobs:
         working-directory: Vision
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
+  # Prueba del motor de Pulse (sin JUCE): cada voz suena y se apaga, afinación y decay del kick,
+  # velocity, el hat cerrado corta al abierto, re-golpe sin clic y valores extremos.
+  pulse-dsp-test:
+    needs: plan
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Pulse"')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor de Pulse
+        working-directory: Pulse
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -ISource tests/dsp_test.cpp -o dsp_test
           ./dsp_test
 
   build-windows:
