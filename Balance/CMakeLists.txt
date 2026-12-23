@@ -21,6 +21,7 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG 8.0.4
     GIT_SHALLOW ON
+    PATCH_COMMAND ${CMAKE_COMMAND} -DJUCE_SRC=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PatchJuceWasapi.cmake
 )
 FetchContent_MakeAvailable(JUCE)
 
@@ -34,6 +35,8 @@ juce_add_plugin(Balance
     PLUGIN_CODE Blnc
     FORMATS VST3 Standalone
     PRODUCT_NAME "Balance"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/BalanceIcon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/BalanceIcon.png"
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 # Los presets de la carpeta Presets/ se compilan DENTRO del plugin

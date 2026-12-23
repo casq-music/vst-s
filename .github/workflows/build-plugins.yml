@@ -37,6 +37,11 @@ on:
         description: 'Plugins a compilar separados por coma (ej. Balance,Vision). Vacio = todos'
         required: false
         default: ''
+      macos:
+        description: 'Compilar tambien para Mac'
+        type: boolean
+        required: false
+        default: true
 
 jobs:
   # Decide qué plugins compilar: en un push, solo los que cambiaron (si cambia Common o el
@@ -80,6 +85,8 @@ jobs:
   # Prueba rápida del motor de audio de Crystals (sin JUCE): mide afinación, caída,
   # estabilidad con parámetros extremos, clics y uso de CPU.
   crystals-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Crystals"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +99,8 @@ jobs:
   # Prueba del motor de correccion de Balance (sin JUCE): error del FIR real contra la curva
   # deseada, fase lineal exacta, limites, headroom y que tan plano queda cada preset.
   balance-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Balance"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +112,8 @@ jobs:
 
   # Prueba de las curvas y filtros de tono de Spice (sin JUCE)
   spice-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Spice"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +126,8 @@ jobs:
   # Prueba del motor de Apex (sin JUCE): estabilidad de los 21 modulos, transparencia,
   # techo y latencia del Maximizer, bypass sin clics, Match EQ y CPU
   apex-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Apex"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -127,6 +140,8 @@ jobs:
   # Prueba del motor de Mirror (sin JUCE): detección del tipo de sonido, fidelidad de la
   # recreación, transposición, ruido, reconstrucción espectral, estabilidad, clics y CPU.
   mirror-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Mirror"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -139,6 +154,8 @@ jobs:
   # Prueba del motor de MixPal (sin JUCE): loudness EBU, analizador, reconocimiento de instrumentos,
   # recomendaciones, compresor, sidechain por frecuencia, limitador, choques, estilos y referencias.
   mixpal-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"MixPal"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,6 +168,8 @@ jobs:
   # Prueba del motor de Vision (sin JUCE): loudness EBU R128 (integrado, LRA, true peak),
   # espectro estéreo, correlación por bandas, afinación, cromagrama, tonalidad y paleta.
   vision-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Vision"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -207,6 +226,7 @@ jobs:
   # Se comprime con ditto para que el .vst3 conserve permisos y estructura de bundle.
   build-macos:
     needs: plan
+    if: github.event_name != 'workflow_dispatch' || inputs.macos || inputs.release != ''
     runs-on: macos-15-intel
     strategy:
       fail-fast: false
