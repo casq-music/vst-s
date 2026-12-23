@@ -8,7 +8,7 @@ namespace
     const juce::Colour moduleColours[9] { sky, violet, cyan, yellow, pink, green, violet, yellow, pink };
     const char* buttonNames[9] { "SPECTRUM", "SPECTROGRAM", "VECTOR", "LOUDNESS", "METERS", "SCOPE", "STEREO", "NOTES", "VISUALIZER" };
     const float moduleWeights[9] { 2.0f, 2.0f, 1.0f, 1.5f, 0.8f, 1.5f, 1.4f, 1.2f, 1.6f };
-    const int fpsByQuality[4] { 25, 40, 60, 60 };
+    const int fpsByQuality[4] { 30, 45, 60, 90 };       // Low, Medium, High, Ultra (máximo 90)
 }
 
 VisionEditor::VisionEditor (VisionProcessor& p)
@@ -213,7 +213,7 @@ void VisionEditor::timerCallback()
     // Solo si se atrasa varias veces seguidas (un menú abierto o un clic no cuentan)
     lateTicks = lateBy > expected ? lateTicks + 1 : 0;
     if (lateTicks >= 4)
-        minIntervalMs = juce::jmin (250.0, juce::jmax (minIntervalMs, (now - lastTime) * 1.5));
+        minIntervalMs = juce::jmin (100.0, juce::jmax (minIntervalMs, (now - lastTime) * 1.5));
 
     // Si el cuadro anterior costó mucho (análisis + dibujo), se espera más antes del próximo:
     // Vision nunca usa más de ~35 % del hilo de la interfaz, así Ableton sigue respondiendo.
@@ -246,7 +246,10 @@ void VisionEditor::timerCallback()
     auto sorted = recentCost;
     std::sort (sorted.begin(), sorted.end());
     const double cost = sorted[sorted.size() / 2];
-    const double wanted = juce::jlimit (1000.0 / timerHz, 250.0, cost / 0.35);
+    // Hasta ~45 % del hilo de la interfaz. Nunca menos de 20 cuadros por segundo, salvo que el DAW
+    // mismo vaya atrasado (ahí puede bajar hasta 10 para no trabarlo).
+    const double slowest = lateTicks >= 4 ? 100.0 : 50.0;
+    const double wanted = juce::jlimit (1000.0 / timerHz, slowest, cost / 0.45);
     minIntervalMs += (wanted - minIntervalMs) * (wanted > minIntervalMs ? 0.5 : 0.35);
     minIntervalMs = juce::jmax (minIntervalMs, 1000.0 / timerHz - 2.0);
 }
