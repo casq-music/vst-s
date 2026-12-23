@@ -343,7 +343,7 @@ void VisionEditor::paint (juce::Graphics& g)
     g.drawText ("VISION", logo.withTrimmedLeft (48).withTrimmedTop (-4), juce::Justification::centredLeft);
     g.setFont (font (9.5f, true));
     g.setColour (textDim);
-    g.drawText ("CASQ  AUDIO ANALYZER", logo.withTrimmedLeft (49).withTrimmedTop (26), juce::Justification::centredLeft);
+    g.drawText ("AUDIO ANALYZER", logo.withTrimmedLeft (49).withTrimmedTop (26), juce::Justification::centredLeft);
 
     g.setColour (textDim);
     g.setFont (font (10.0f, true));
