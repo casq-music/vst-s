@@ -10,6 +10,8 @@
 //   - el mismo degradado verde CASQ -> morado CASQ
 //   - encendidos como luces de neón: halo difuminado de color + núcleo casi blanco
 // Son vectores: se dibujan una vez por tamaño, se guardan y luego solo se copian (casi sin CPU).
+// Las imágenes intermedias son "de software" a propósito: en Windows JUCE usa Direct2D (GPU) y ahí
+// leer/escribir píxeles o difuminar no funciona igual, y el logo podía quedar vacío.
 namespace casq::icons
 {
     enum class Icon { spice, crystals, crystalsLink, balance, apex, mirror, mixpal, vision, pulse };
@@ -149,7 +151,7 @@ namespace casq::icons
         {
             const int w = juce::jmax (1, src.getWidth() / down), h = juce::jmax (1, src.getHeight() / down);
             juce::Image small = src.rescaled (w, h, juce::Graphics::highResamplingQuality);
-            juce::Image out (juce::Image::ARGB, w, h, true);
+            juce::Image out (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
             juce::ImageConvolutionKernel k (kernelSize);
             k.createGaussianBlur (radius);
             k.applyToImage (out, small, out.getBounds());
@@ -177,7 +179,7 @@ namespace casq::icons
             const int pad = size / 2;                 // espacio para que el halo no quede cortado
             const int full = (size + pad * 2) * scale;
 
-            juce::Image shape (juce::Image::ARGB, full, full, true);
+            juce::Image shape (juce::Image::ARGB, full, full, true, juce::SoftwareImageType());
             {
                 juce::Graphics g (shape);
                 paintShape (g, juce::Rectangle<float> ((float) (pad * scale), (float) (pad * scale),
@@ -188,7 +190,7 @@ namespace casq::icons
             const auto narrow = blurred (shape, 3, 9, (float) size * 0.06f);
             const auto core   = hotCore (shape, 0.15f);
 
-            juce::Image out (juce::Image::ARGB, full, full, true);
+            juce::Image out (juce::Image::ARGB, full, full, true, juce::SoftwareImageType());
             juce::Graphics g (out);
             g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             g.setOpacity (0.55f);                          // halo ancho, suave
