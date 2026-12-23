@@ -61,7 +61,7 @@ target_sources(Balance
         Source/UI/ResponseGraph.cpp
         Source/UI/ResponseGraph.h)
 
-target_include_directories(Balance PRIVATE Source)
+target_include_directories(Balance PRIVATE Source ../Common)
 
 target_compile_definitions(Balance
     PUBLIC

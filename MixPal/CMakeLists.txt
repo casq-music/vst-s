@@ -68,7 +68,7 @@ target_sources(MixPal
         Source/UI/Views.cpp
         Source/UI/Views.h)
 
-target_include_directories(MixPal PRIVATE Source)
+target_include_directories(MixPal PRIVATE Source ../Common)
 
 target_compile_definitions(MixPal
     PUBLIC
