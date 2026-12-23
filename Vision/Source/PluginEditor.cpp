@@ -166,6 +166,29 @@ void VisionEditor::paintOverChildren (juce::Graphics& g)
     g.fillPath (dashed);
 }
 
+// En Windows, JUCE 8 dibuja con Direct2D: el trabajo real ocurre fuera de paint() y Vision no
+// puede medirlo, así que en pantalla completa podía saturar la interfaz del DAW. Con el renderizador
+// por software todo el costo se mide y el ritmo de cuadros se adapta (las imágenes ya son de CPU).
+void VisionEditor::useSoftwareRenderer()
+{
+    if (rendererSet)
+        return;
+    if (auto* peer = getPeer())
+    {
+        const auto engines = peer->getAvailableRenderingEngines();
+        const int software = engines.indexOf ("Software Renderer");
+        if (software >= 0)
+            peer->setCurrentRenderingEngine (software);
+        rendererSet = true;
+    }
+}
+
+void VisionEditor::parentHierarchyChanged()
+{
+    rendererSet = false;
+    useSoftwareRenderer();
+}
+
 void VisionEditor::toggleSolo (int index)
 {
     auto* param = audioProcessor.apvts.getParameter ("solo");
@@ -180,6 +203,15 @@ void VisionEditor::toggleSolo (int index)
 void VisionEditor::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
+    useSoftwareRenderer();
+
+    // Si los avisos del temporizador llegan tarde, el hilo de la interfaz está ocupado (por Vision o
+    // por el DAW): se espera más entre cuadros para dejarle aire.
+    const double expected = 1000.0 / juce::jmax (1, timerHz);
+    const double lateBy = (lastTick > 0.0) ? (now - lastTick) - expected : 0.0;
+    lastTick = now;
+    if (lateBy > expected)
+        minIntervalMs = juce::jmin (250.0, juce::jmax (minIntervalMs, (now - lastTime) * 1.5));
 
     // Si el cuadro anterior costó mucho (análisis + dibujo), se espera más antes del próximo:
     // Vision nunca usa más de ~35 % del hilo de la interfaz, así Ableton sigue respondiendo.

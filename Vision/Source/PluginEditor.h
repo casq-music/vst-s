@@ -28,6 +28,8 @@ private:
     void setOrder (const std::array<int, 9>&);
     void moveModule (int index, int targetIndex);           // poner "index" en el lugar de "targetIndex"
     void paintOverChildren (juce::Graphics&) override;
+    void parentHierarchyChanged() override;
+    void useSoftwareRenderer();
     int currentQuality() const;
 
     VisionProcessor& audioProcessor;
@@ -49,7 +51,8 @@ private:
     int lastMask = -1;
     int dragging = -1, dropTarget = -1;
     int timerHz = 0;
-    double lastTime = 0.0, minIntervalMs = 0.0;
+    double lastTime = 0.0, minIntervalMs = 0.0, lastTick = 0.0;
+    bool rendererSet = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VisionEditor)
 };
