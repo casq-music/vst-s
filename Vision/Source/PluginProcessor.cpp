@@ -94,7 +94,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VisionProcessor::createParam
 
     // Visualizer
     choice ("vzScene",  "Visualizer Scene",  sa ({ "Random", "Starburst", "Tunnel", "Ribbons", "Kaleidoscope", "Fountain" }), 0);
-    choice ("vzChange", "Visualizer Change", sa ({ "Every 15 s", "Every 30 s", "Every 60 s", "On Drops", "Never (keep this one)" }), 1);
+    choice ("vzChange", "Visualizer Change (Random)", sa ({ "Every 15 s", "Every 30 s", "Every 60 s", "On Drops", "Never (keep this one)" }), 1);
 
     return { p.begin(), p.end() };
 }

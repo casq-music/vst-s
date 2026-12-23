@@ -142,7 +142,7 @@ void Module::showMenu()
     for (int o = 0; o < options.size(); ++o)
     {
         auto* param = proc.apvts.getParameter (options[o]);
-        if (param == nullptr)
+        if (param == nullptr || ! isOptionVisible (options[o]))
             continue;
         const int base = (o + 1) * 100;
         // Nombre sin el prefijo del módulo ("Spectrum Mode" -> "Mode")

@@ -44,6 +44,8 @@ protected:
     // Zoom con la rueda del mouse (se guarda con el proyecto). Doble clic en el área = volver a 1x.
     // Doble clic en el área del módulo: reinicia el gráfico (historial, picos, estelas) y el zoom
     virtual void resetDisplay() {}
+    // Opciones que solo tienen sentido en ciertos casos se ocultan del menú
+    virtual bool isOptionVisible (const juce::String&) const { return true; }
     virtual juce::Range<float> zoomRange() const { return {}; }      // vacío = sin zoom
     virtual void zoomChanged (float /*oldZoom*/, juce::Point<int> /*mouse*/) {}
     float zoom() const;
@@ -267,6 +269,8 @@ private:
 
     enum Scene { starburst = 0, tunnel, ribbons, kaleidoscope, fountain, numScenes };
     juce::Range<float> zoomRange() const override { return { 0.3f, 4.0f }; }
+    // "Change" solo aplica con la escena en Random
+    bool isOptionVisible (const juce::String& id) const override { return id != "vzChange" || choice ("vzScene") == 0; }
 
     void resetDisplay() override { front = {}; back = {}; particles.clear(); }
     juce::Image front, back;
