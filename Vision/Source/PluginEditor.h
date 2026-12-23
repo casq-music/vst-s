@@ -6,6 +6,7 @@
 #include "UI/Modules.h"
 #include "UI/VisionLookAndFeel.h"
 
+#include <array>
 #include <memory>
 
 // Ventana de Vision: barra superior (presets, módulos, calidad) y los módulos en grilla.
@@ -23,6 +24,10 @@ private:
     void timerCallback() override;
     void layoutModules();
     void toggleSolo (int index);
+    std::array<int, 9> getOrder() const;
+    void setOrder (const std::array<int, 9>&);
+    void moveModule (int index, int targetIndex);           // poner "index" en el lugar de "targetIndex"
+    void paintOverChildren (juce::Graphics&) override;
     int currentQuality() const;
 
     VisionProcessor& audioProcessor;
@@ -42,6 +47,7 @@ private:
     juce::Rectangle<int> headerArea, barArea, contentArea, qualityCaption;
     int64_t layoutKey = -1;
     int lastMask = -1;
+    int dragging = -1, dropTarget = -1;
     int timerHz = 0;
     double lastTime = 0.0, minIntervalMs = 0.0;
 

@@ -8,6 +8,9 @@ Turn each module on or off from the top bar. With several on, they share the win
 **double-click a module's title** (or use its `•••` menu) to see it full screen, and again to go back.
 Each module has its own options in the `•••` menu.
 
+**Order:** drag a module by its title onto another one to swap places, or use `Move earlier` / `Move later`
+in its `•••` menu. The order is saved with your project.
+
 **Zoom:** in the Spectrum (frequency, around the mouse), Vectorscope, Oscilloscope (amplitude) and Visualizer,
 use the **mouse wheel** to zoom in and out. **Double-click** inside the module to go back to 1x.
 

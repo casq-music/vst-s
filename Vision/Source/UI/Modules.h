@@ -27,6 +27,12 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     std::function<void (int)> onToggleSolo;
+    // Reordenar: arrastrar el encabezado sobre otro módulo (o "Move earlier / later" en el menú)
+    std::function<void (int, juce::Point<int>)> onDragHeader;      // posición en coordenadas de pantalla
+    std::function<void (int, juce::Point<int>)> onDropHeader;
+    std::function<void (int, int)> onMove;                          // índice, dirección -1 / +1
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
     static constexpr int kHeader = 22;
 
@@ -52,6 +58,7 @@ protected:
     juce::StringArray options;
     juce::Rectangle<int> menuButton;
     double zoomShownAt = -10000.0;
+    bool draggingHeader = false;
 
 private:
     void showMenu();

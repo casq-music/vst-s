@@ -44,6 +44,36 @@ VisionEditor::VisionEditor (VisionProcessor& p)
     for (auto* m : modules)
     {
         m->onToggleSolo = [this] (int index) { toggleSolo (index); };
+        m->onDragHeader = [this] (int index, juce::Point<int> screen)
+        {
+            dragging = index;
+            dropTarget = -1;
+            const auto local = getLocalPoint (nullptr, screen);
+            for (auto* other : modules)
+                if (other->isVisible() && other->getBounds().contains (local) && other->getIndex() != index)
+                    dropTarget = other->getIndex();
+            repaint();
+        };
+        m->onDropHeader = [this] (int index, juce::Point<int>)
+        {
+            if (dropTarget >= 0)
+                moveModule (index, dropTarget);
+            dragging = dropTarget = -1;
+            repaint();
+        };
+        m->onMove = [this] (int index, int dir)
+        {
+            // Vecino visible en esa dirección
+            const auto order = getOrder();
+            auto& apvts = audioProcessor.apvts;
+            int pos = (int) (std::find (order.begin(), order.end(), index) - order.begin());
+            for (int p = pos + dir; p >= 0 && p < 9; p += dir)
+                if (apvts.getRawParameterValue (VisionProcessor::moduleParamID (order[(size_t) p]))->load() > 0.5f)
+                {
+                    moveModule (index, order[(size_t) p]);
+                    break;
+                }
+        };
         addChildComponent (m);
     }
 
@@ -67,6 +97,73 @@ VisionEditor::~VisionEditor()
 int VisionEditor::currentQuality() const
 {
     return juce::jlimit (0, 3, (int) audioProcessor.apvts.getRawParameterValue ("quality")->load());
+}
+
+std::array<int, 9> VisionEditor::getOrder() const
+{
+    std::array<int, 9> order { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+    auto parts = juce::StringArray::fromTokens (audioProcessor.apvts.state.getProperty ("order").toString(), ",", "");
+    if (parts.size() == 9)
+    {
+        std::array<int, 9> o {};
+        bool seen[9] {};
+        bool ok = true;
+        for (int i = 0; i < 9 && ok; ++i)
+        {
+            const int v = parts[i].getIntValue();
+            ok = v >= 0 && v < 9 && ! seen[v];
+            if (ok) { seen[v] = true; o[(size_t) i] = v; }
+        }
+        if (ok) order = o;
+    }
+    return order;
+}
+
+void VisionEditor::setOrder (const std::array<int, 9>& order)
+{
+    juce::StringArray parts;
+    for (int v : order) parts.add (juce::String (v));
+    audioProcessor.apvts.state.setProperty ("order", parts.joinIntoString (","), nullptr);
+    layoutKey = -1;
+    layoutModules();
+}
+
+void VisionEditor::moveModule (int index, int targetIndex)
+{
+    if (index == targetIndex)
+        return;
+    auto order = getOrder();
+    std::vector<int> v (order.begin(), order.end());
+    const int from = (int) (std::find (v.begin(), v.end(), index) - v.begin());
+    const int to = (int) (std::find (v.begin(), v.end(), targetIndex) - v.begin());
+    v.erase (v.begin() + from);
+    v.insert (v.begin() + to, index);                       // ocupa el lugar del destino
+    for (int i = 0; i < 9; ++i) order[(size_t) i] = v[(size_t) i];
+    setOrder (order);
+}
+
+void VisionEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (dragging < 0)
+        return;
+    if (dropTarget >= 0)
+    {
+        auto b = modules[dropTarget]->getBounds().toFloat().reduced (1.0f);
+        g.setColour (cyan.withAlpha (0.12f));
+        g.fillRoundedRectangle (b, 8.0f);
+        g.setColour (cyan);
+        g.drawRoundedRectangle (b, 8.0f, 2.0f);
+        g.setFont (font (12.0f, true));
+        g.drawText ("Move " + VisionProcessor::moduleNames()[dragging] + " here", b, juce::Justification::centred);
+    }
+    auto src = modules[dragging]->getBounds().toFloat().reduced (1.0f);
+    g.setColour (white.withAlpha (0.5f));
+    const float dashes[] { 6.0f, 4.0f };
+    juce::Path p;
+    p.addRoundedRectangle (src, 8.0f);
+    juce::Path dashed;
+    juce::PathStrokeType (1.5f).createDashedStroke (dashed, p, dashes, 2);
+    g.fillPath (dashed);
 }
 
 void VisionEditor::toggleSolo (int index)
@@ -136,12 +233,20 @@ void VisionEditor::layoutModules()
     int64_t key = (int64_t) solo * 1000003LL + (int64_t) contentArea.getWidth() * 7919LL + (int64_t) contentArea.getHeight() * 104729LL
                   + (int64_t) contentArea.getX() * 31LL + (int64_t) contentArea.getY() * 131LL;
     std::vector<int> active;
-    for (int i = 0; i < 9; ++i)
+    const auto order = getOrder();
+    int64_t orderCode = 0;
+    for (int k = 0; k < 9; ++k)
+        orderCode = orderCode * 9 + order[(size_t) k];        // < 9^9, no se desborda
+    key += orderCode * 17;
+    for (int k = 0; k < 9; ++k)
+    {
+        const int i = order[(size_t) k];
         if (apvts.getRawParameterValue (VisionProcessor::moduleParamID (i))->load() > 0.5f)
         {
             active.push_back (i);
             key += (int64_t) 1 << (40 + i);
         }
+    }
     if (key == layoutKey)
         return;
     layoutKey = key;

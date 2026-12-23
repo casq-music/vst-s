@@ -53,8 +53,32 @@ void Module::paint (juce::Graphics& g)
 
 void Module::mouseDown (const juce::MouseEvent& e)
 {
+    draggingHeader = false;
     if (menuButton.contains (e.getPosition()))
         showMenu();
+}
+
+void Module::mouseDrag (const juce::MouseEvent& e)
+{
+    if (e.getMouseDownY() >= kHeader || menuButton.contains (e.getMouseDownPosition()))
+        return;
+    if (! draggingHeader && e.getDistanceFromDragStart() < 8)
+        return;
+    draggingHeader = true;
+    setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    if (onDragHeader)
+        onDragHeader (moduleIndex, e.getScreenPosition());
+}
+
+void Module::mouseUp (const juce::MouseEvent& e)
+{
+    if (draggingHeader)
+    {
+        draggingHeader = false;
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (onDropHeader)
+            onDropHeader (moduleIndex, e.getScreenPosition());
+    }
 }
 
 void Module::mouseDoubleClick (const juce::MouseEvent& e)
@@ -137,6 +161,8 @@ void Module::showMenu()
     menu.addSeparator();
     const bool solo = choice ("solo") == moduleIndex + 1;
     menu.addItem (1, solo ? "Back to grid" : "Full screen");
+    menu.addItem (2, "Move earlier", ! solo);
+    menu.addItem (3, "Move later", ! solo);
 
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (menuButton)),
                         [safe = juce::Component::SafePointer<Module> (this)] (int result)
@@ -146,6 +172,11 @@ void Module::showMenu()
                             if (result == 1)
                             {
                                 if (safe->onToggleSolo) safe->onToggleSolo (safe->moduleIndex);
+                                return;
+                            }
+                            if (result == 2 || result == 3)
+                            {
+                                if (safe->onMove) safe->onMove (safe->moduleIndex, result == 2 ? -1 : 1);
                                 return;
                             }
                             if (result >= 10000)
