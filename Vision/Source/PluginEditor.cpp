@@ -210,7 +210,9 @@ void VisionEditor::timerCallback()
     const double expected = 1000.0 / juce::jmax (1, timerHz);
     const double lateBy = (lastTick > 0.0) ? (now - lastTick) - expected : 0.0;
     lastTick = now;
-    if (lateBy > expected)
+    // Solo si se atrasa varias veces seguidas (un menú abierto o un clic no cuentan)
+    lateTicks = lateBy > expected ? lateTicks + 1 : 0;
+    if (lateTicks >= 4)
         minIntervalMs = juce::jmin (250.0, juce::jmax (minIntervalMs, (now - lastTime) * 1.5));
 
     // Si el cuadro anterior costó mucho (análisis + dibujo), se espera más antes del próximo:
@@ -236,10 +238,16 @@ void VisionEditor::timerCallback()
             m->repaint();
         }
 
-    const double cost = (juce::Time::getMillisecondCounterHiRes() - now) + paintCostMs();
+    // Se usa la mediana de los últimos 7 cuadros: un pico suelto (cambiar una opción, abrir un menú,
+    // rehacer la imagen del espectrograma) no baja los cuadros por segundo; una carga sostenida sí.
+    recentCost[(size_t) costPos] = (juce::Time::getMillisecondCounterHiRes() - now) + paintCostMs();
+    costPos = (costPos + 1) % (int) recentCost.size();
     paintCostMs() = 0.0;
+    auto sorted = recentCost;
+    std::sort (sorted.begin(), sorted.end());
+    const double cost = sorted[sorted.size() / 2];
     const double wanted = juce::jlimit (1000.0 / timerHz, 250.0, cost / 0.35);
-    minIntervalMs += (wanted - minIntervalMs) * (wanted > minIntervalMs ? 0.6 : 0.1);
+    minIntervalMs += (wanted - minIntervalMs) * (wanted > minIntervalMs ? 0.5 : 0.35);
     minIntervalMs = juce::jmax (minIntervalMs, 1000.0 / timerHz - 2.0);
 }
 
