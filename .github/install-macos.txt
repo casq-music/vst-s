@@ -1,0 +1,10 @@
+CASQ Plugins - macOS (universal: Intel and Apple Silicon)
+
+1. Copy each ".vst3" (inside the plugin folders) to:
+   ~/Library/Audio/Plug-Ins/VST3/
+2. The plugins are not notarized by Apple. If your DAW blocks them, run in Terminal
+   (replace Spice with the plugin name):
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Spice.vst3
+3. Rescan plugins in your DAW.
+
+When updating, delete the old .vst3 files first.

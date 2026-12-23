@@ -1,8 +1,8 @@
-name: CASQ Plugins v1.1.0
-run-name: CASQ Plugins v1.1.0
+name: CASQ Plugins v1.2.0
+run-name: CASQ Plugins v1.2.0
 
 # Se ejecuta cuando cambias el código de un plugin, y también a mano
-# desde la pestaña Actions -> "CASQ Plugins v1.1.0" -> Run workflow.
+# desde la pestaña Actions -> "CASQ Plugins v1.2.0" -> Run workflow.
 on:
   push:
     paths:
@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Version para publicar como Release (ej. v1.1.0). Vacio = solo compilar'
+        description: 'Version para publicar como Release (ej. v1.2.0). Vacio = solo compilar'
         required: false
         default: ''
       plugins:
@@ -207,7 +207,7 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-Windows-v1.1.0
+          name: ${{ matrix.plugin }}-VST3-Windows-v1.2.0
           path: ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/VST3
           if-no-files-found: error
           retention-days: 90
@@ -217,7 +217,7 @@ jobs:
         if: matrix.plugin == 'Balance'
         uses: actions/upload-artifact@v4
         with:
-          name: Balance-App-Windows-v1.1.0
+          name: Balance-App-Windows-v1.2.0
           path: Balance/build/Balance_artefacts/Release/Standalone/Balance.exe
           if-no-files-found: error
           retention-days: 90
@@ -263,12 +263,12 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-macOS-v1.1.0
+          name: ${{ matrix.plugin }}-VST3-macOS-v1.2.0
           path: ${{ matrix.plugin }}/dist
           if-no-files-found: error
           retention-days: 90
 
-  # Run workflow con "release" = v1.1.0 crea el tag y el Release con los plugins.
+  # Run workflow con "release" = v1.2.0 crea el tag y el Release con los plugins.
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.release != ''
     needs: [build-windows, build-macos]
@@ -281,21 +281,33 @@ jobs:
         with:
           path: artifacts
 
-      - name: Preparar los archivos del Release
-        run: |
-          V="${{ inputs.release }}"
-          mkdir -p release
-          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision; do
-            (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" *.vst3)
-            cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
-          done
-          ls -la release
-
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
         with:
           path: src
           sparse-checkout: .github
+
+      - name: Preparar los archivos del Release
+        run: |
+          V="${{ inputs.release }}"
+          mkdir -p release win mac
+          name_of() { if [ "$1" = "CrystalsLink" ]; then echo "Crystals Link"; else echo "$1"; fi; }
+          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision; do
+            N="$(name_of "$P")"
+            # Windows: una carpeta por plugin con su .vst3 (y Balance.exe en Balance)
+            mkdir -p "win/$N"
+            cp -r artifacts/$P-VST3-Windows-$V/*.vst3 "win/$N/"
+            # macOS: una carpeta por plugin con su .vst3 firmado (se descomprime el zip de ditto)
+            mkdir -p "mac/$N"
+            unzip -q "artifacts/$P-VST3-macOS-$V/$P.vst3.zip" -d "mac/$N"
+          done
+          cp artifacts/Balance-App-Windows-$V/Balance.exe "win/Balance/"
+          cp src/.github/install-windows.txt "win/INSTALL.txt"
+          cp src/.github/install-macos.txt "mac/INSTALL.txt"
+          (cd win && zip -qr "$GITHUB_WORKSPACE/release/CASQ-Plugins-$V-Windows.zip" .)
+          (cd mac && zip -qry "$GITHUB_WORKSPACE/release/CASQ-Plugins-$V-macOS.zip" .)
+          unzip -l "release/CASQ-Plugins-$V-Windows.zip" | head -40
+          ls -la release
 
       - name: Crear el Release
         env:
