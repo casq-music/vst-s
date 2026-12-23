@@ -184,6 +184,9 @@ void VisualizerModule::update (Engine& e)
 void VisualizerModule::drawScene (juce::Graphics& g, float w, float h)
 {
     const float cx = w * 0.5f, cy = h * 0.5f;
+    // Zoom: la escena se dibuja más grande o más chica alrededor del centro
+    juce::Graphics::ScopedSaveState zoomState (g);
+    g.addTransform (juce::AffineTransform::scale (zoom(), zoom(), cx, cy));
     const float R = std::sqrt (w * w + h * h) * 0.5f;
     const int nb = (int) bandsNow.size();
 

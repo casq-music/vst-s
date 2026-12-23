@@ -51,7 +51,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VisionProcessor::createParam
     // Spectrum
     choice ("specChannel",  "Spectrum Channel",  sa ({ "L+R", "Left", "Right", "Mid", "Side", "L / R", "M / S" }), 0);
     choice ("specMode",     "Spectrum Mode",     sa ({ "Peak", "RMS" }), 0);
-    choice ("specSlope",    "Spectrum Slope",    sa ({ "0 dB/oct", "3 dB/oct", "4.5 dB/oct" }), 2);
+    choice ("specSlope",    "Spectrum Slope",    sa ({ "0 dB/oct", "3 dB/oct", "4.5 dB/oct" }), 0);
     choice ("specResponse", "Spectrum Response", sa ({ "Fast", "Medium", "Slow" }), 1);
     choice ("specRange",    "Spectrum Range",    sa ({ "60 dB", "80 dB", "100 dB", "120 dB" }), 1);
     toggle ("specHold",     "Spectrum Peak Hold", true);
@@ -68,6 +68,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VisionProcessor::createParam
     choice ("vsMode",  "Vectorscope Mode",  sa ({ "Lissajous", "Polar" }), 0);
     choice ("vsTrail", "Vectorscope Trail", sa ({ "Off", "Short", "Long" }), 1);
     toggle ("vsAuto",  "Vectorscope Auto Gain", false);
+    choice ("vsDots",   "Vectorscope Dot Size",   sa ({ "Small", "Medium", "Large" }), 1);
+    choice ("vsBright", "Vectorscope Brightness", sa ({ "Normal", "Bright", "Max" }), 1);
 
     // Loudness
     choice ("ldTarget",  "Loudness Target",  sa ({ "Streaming -14", "Apple Music -16", "Club -9", "Loud -7", "Broadcast -23" }), 0);

@@ -8,11 +8,14 @@ Turn each module on or off from the top bar. With several on, they share the win
 **double-click a module's title** (or use its `•••` menu) to see it full screen, and again to go back.
 Each module has its own options in the `•••` menu.
 
+**Zoom:** in the Spectrum (frequency, around the mouse), Vectorscope, Oscilloscope (amplitude) and Visualizer,
+use the **mouse wheel** to zoom in and out. **Double-click** inside the module to go back to 1x.
+
 | Module | What it shows | Options |
 |---|---|---|
-| **Spectrum** | Filled spectrum coloured by frequency, peak-hold line, glow where something jumps out | Channel (L+R, L, R, Mid, Side, L/R, M/S), Peak / RMS, slope 0 / 3 / 4.5 dB/oct, response, range, peak hold |
+| **Spectrum** | Filled spectrum coloured by frequency, peak-hold line, glow where something jumps out | Channel (L+R, L, R, Mid, Side, L/R, M/S), Peak / RMS, slope 0 (default) / 3 / 4.5 dB/oct, response, range, peak hold |
 | **Spectrogram** | Frequency over time as a heat map | Detail (FFT 1024 to 16384), speed, range, log / linear scale, colours (CASQ Heat, CASQ Spectrum, Mono), Peak / RMS |
-| **Vectorscope** | Stereo image (mono = vertical, wide = horizontal), correlation | Lissajous / Polar, trail, auto gain |
+| **Vectorscope** | Stereo image (mono = vertical, wide = horizontal), correlation | Lissajous / Polar, trail, auto gain, dot size, brightness |
 | **Loudness** | EBU R128: momentary, short term, integrated, LRA, true peak, PLR, history | Target (Streaming -14, Apple -16, Club -9, Loud -7, Broadcast -23), history length, reset on play |
 | **Meters** | Peak and RMS for L, R, Mid and Side, true peak, correlation and balance | Peak / RMS / both, range |
 | **Oscilloscope** | Waveform, steady with trigger for short windows | Window 10 ms to 4 s, channel, Peak / RMS envelope, trigger |

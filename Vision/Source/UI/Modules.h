@@ -24,6 +24,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     std::function<void (int)> onToggleSolo;
 
@@ -34,6 +35,13 @@ protected:
     virtual void addExtraMenuItems (juce::PopupMenu&) {}
     virtual void handleExtraMenuItem (int) {}
 
+    // Zoom con la rueda del mouse (se guarda con el proyecto). Doble clic en el área = volver a 1x.
+    virtual juce::Range<float> zoomRange() const { return {}; }      // vacío = sin zoom
+    virtual void zoomChanged (float /*oldZoom*/, juce::Point<int> /*mouse*/) {}
+    float zoom() const;
+    void setZoom (float z);
+    void drawZoomBadge (juce::Graphics&, juce::Rectangle<int> area) const;
+
     juce::Rectangle<int> content() const { return getLocalBounds().withTrimmedTop (kHeader).reduced (6, 4); }
     int choice (const char* id) const;
     bool flag (const char* id) const { return choice (id) != 0; }
@@ -43,6 +51,7 @@ protected:
     const juce::Colour accent;
     juce::StringArray options;
     juce::Rectangle<int> menuButton;
+    double zoomShownAt = -10000.0;
 
 private:
     void showMenu();
@@ -64,7 +73,7 @@ inline juce::Image makeCpuImage (int w, int h)
 // Utilidades de dibujo
 float freqToNorm (float hz, float lo = 20.0f, float hi = 20000.0f);
 float normToFreq (float t, float lo = 20.0f, float hi = 20000.0f);
-void drawFreqGrid (juce::Graphics&, juce::Rectangle<float> area, bool labels);
+void drawFreqGrid (juce::Graphics&, juce::Rectangle<float> area, bool labels, float lo = 20.0f, float hi = 20000.0f);
 void glowStroke (juce::Graphics&, const juce::Path&, juce::Colour, float width, float glow);
 juce::ColourGradient frequencyGradient (float x0, float x1, float y, float alpha);
 juce::String dbText (float db, int decimals = 1);
@@ -82,6 +91,12 @@ private:
 
     struct Curve { std::vector<float> db, avg, hold, holdAge; };
     void ballistics (Curve&, const std::vector<float>& fresh, bool peak, float dt);
+
+    juce::Range<float> zoomRange() const override { return { 1.0f, 20.0f }; }
+    void zoomChanged (float oldZoom, juce::Point<int> mouse) override;
+    // Rango de frecuencias visible (según zoom y centro)
+    float viewLo() const;
+    float viewHi() const;
 
     Curve a, b;
     std::vector<float> scratch, sum;
@@ -122,6 +137,8 @@ public:
 
 private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    juce::Range<float> zoomRange() const override { return { 0.25f, 16.0f }; }
 
     juce::Image image;
     float gainPeak = 0.5f, correlation = 1.0f, sLL = 0, sRR = 0, sLR = 0, glow = 0.0f;
@@ -173,6 +190,8 @@ public:
 
 private:
     void paintContent (juce::Graphics&, juce::Rectangle<int>) override;
+
+    juce::Range<float> zoomRange() const override { return { 0.5f, 32.0f }; }
 
     std::vector<float> l, r;
     int shown = 0, start = 0;
@@ -228,6 +247,7 @@ private:
     juce::Colour cycle (float offset, float bright = 1.0f) const;
 
     enum Scene { starburst = 0, tunnel, ribbons, kaleidoscope, fountain, numScenes };
+    juce::Range<float> zoomRange() const override { return { 0.3f, 4.0f }; }
 
     juce::Image front, back;
     int scene = starburst;

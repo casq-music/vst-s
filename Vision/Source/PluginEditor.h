@@ -41,6 +41,7 @@ private:
 
     juce::Rectangle<int> headerArea, barArea, contentArea, qualityCaption;
     int64_t layoutKey = -1;
+    int lastMask = -1;
     int timerHz = 0;
     double lastTime = 0.0, minIntervalMs = 0.0;
 

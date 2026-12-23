@@ -47,6 +47,8 @@ void Module::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (area);
     paintContent (g, area);
+    if (! zoomRange().isEmpty())
+        drawZoomBadge (g, area);
 }
 
 void Module::mouseDown (const juce::MouseEvent& e)
@@ -59,6 +61,50 @@ void Module::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (e.y < kHeader && ! menuButton.contains (e.getPosition()) && onToggleSolo)
         onToggleSolo (moduleIndex);
+    else if (e.y >= kHeader && ! zoomRange().isEmpty() && std::abs (zoom() - 1.0f) > 0.001f)
+    {
+        const float old = zoom();
+        setZoom (1.0f);
+        zoomChanged (old, e.getPosition());
+    }
+}
+
+float Module::zoom() const
+{
+    return (float) proc.apvts.state.getProperty ("zoom" + juce::String (moduleIndex), 1.0f);
+}
+
+void Module::setZoom (float z)
+{
+    const auto r = zoomRange();
+    proc.apvts.state.setProperty ("zoom" + juce::String (moduleIndex), r.isEmpty() ? 1.0f : r.clipValue (z), nullptr);
+    zoomShownAt = juce::Time::getMillisecondCounterHiRes();
+}
+
+void Module::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (zoomRange().isEmpty() || e.y < kHeader)
+        return;
+    const float old = zoom();
+    const float delta = (std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : w.deltaX) * (w.isReversed ? -1.0f : 1.0f);
+    setZoom (old * std::exp (delta * 1.4f));
+    zoomChanged (old, e.getPosition());
+    repaint();
+}
+
+void Module::drawZoomBadge (juce::Graphics& g, juce::Rectangle<int> area) const
+{
+    const double age = juce::Time::getMillisecondCounterHiRes() - zoomShownAt;
+    const float z = zoom();
+    if (age > 1500.0 && std::abs (z - 1.0f) < 0.001f)
+        return;
+    const float a = age < 1500.0 ? 1.0f : 0.55f;
+    auto r = area.toFloat().removeFromTop (18.0f).removeFromRight (78.0f).reduced (2.0f);
+    g.setColour (bgBottom.withAlpha (0.75f * a));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (accent.withAlpha (a));
+    g.setFont (font (10.0f, true));
+    g.drawText ("ZOOM x" + juce::String (z, z < 10.0f ? 1 : 0), r, juce::Justification::centred);
 }
 
 void Module::showMenu()
@@ -136,14 +182,15 @@ float normToFreq (float t, float lo, float hi)
     return lo * std::pow (hi / lo, t);
 }
 
-void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> a, bool labels)
+void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> a, bool labels, float lo, float hi)
 {
-    static const float lines[] { 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+    static const float lines[] { 20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
                                  1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000 };
     for (float f : lines)
     {
+        if (f < lo || f > hi) continue;
         const bool major = (f == 100 || f == 1000 || f == 10000);
-        const float x = a.getX() + freqToNorm (f) * a.getWidth();
+        const float x = a.getX() + freqToNorm (f, lo, hi) * a.getWidth();
         g.setColour (outline.withAlpha (major ? 0.55f : 0.22f));
         g.drawVerticalLine ((int) x, a.getY(), a.getBottom());
     }
@@ -151,9 +198,12 @@ void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> a, bool labels)
     {
         g.setFont (font (9.5f));
         g.setColour (textDim.withAlpha (0.8f));
-        for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
+        const bool dense = hi / lo < 30.0f;     // con zoom: más etiquetas
+        for (float f : lines)
         {
-            const float x = a.getX() + freqToNorm (f) * a.getWidth();
+            const float m = f / std::pow (10.0f, std::floor (std::log10 (f)));
+            if (f < lo || f > hi || ! (dense || m == 1.0f || m == 2.0f || m == 5.0f)) continue;
+            const float x = a.getX() + freqToNorm (f, lo, hi) * a.getWidth();
             const auto label = f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f);
             g.drawText (label, juce::Rectangle<float> (x - 20, a.getBottom() - 13, 40, 12), juce::Justification::centred);
         }
@@ -199,6 +249,35 @@ SpectrumModule::SpectrumModule (VisionProcessor& p)
 {
 }
 
+float SpectrumModule::viewLo() const
+{
+    const float span = 1.0f / zoom();
+    const float c = juce::jlimit (span * 0.5f, 1.0f - span * 0.5f, (float) proc.apvts.state.getProperty ("specCentre", 0.5f));
+    return normToFreq (c - span * 0.5f);
+}
+
+float SpectrumModule::viewHi() const
+{
+    const float span = 1.0f / zoom();
+    const float c = juce::jlimit (span * 0.5f, 1.0f - span * 0.5f, (float) proc.apvts.state.getProperty ("specCentre", 0.5f));
+    return normToFreq (c + span * 0.5f);
+}
+
+void SpectrumModule::zoomChanged (float oldZoom, juce::Point<int> mouse)
+{
+    // Mantener fija la frecuencia bajo el mouse
+    const auto area = content();
+    const float tx = juce::jlimit (0.0f, 1.0f, (float) (mouse.x - area.getX()) / (float) juce::jmax (1, area.getWidth()));
+    const float oldSpan = 1.0f / oldZoom, newSpan = 1.0f / zoom();
+    const float oldC = juce::jlimit (oldSpan * 0.5f, 1.0f - oldSpan * 0.5f, (float) proc.apvts.state.getProperty ("specCentre", 0.5f));
+    const float fNorm = oldC - oldSpan * 0.5f + tx * oldSpan;
+    const float newC = fNorm + (0.5f - tx) * newSpan;
+    proc.apvts.state.setProperty ("specCentre", juce::jlimit (newSpan * 0.5f, 1.0f - newSpan * 0.5f, newC), nullptr);
+    // Las curvas se recalculan con el nuevo rango
+    a.db.clear();
+    b.db.clear();
+}
+
 void SpectrumModule::mapColumns (const std::vector<float>& power, std::vector<float>& out, bool peak) const
 {
     const double binHz = fs / fftN;
@@ -206,7 +285,7 @@ void SpectrumModule::mapColumns (const std::vector<float>& power, std::vector<fl
     out.resize ((size_t) width);
     for (int x = 0; x < width; ++x)
     {
-        const double f0 = normToFreq ((float) x / (float) width), f1 = normToFreq ((float) (x + 1) / (float) width);
+        const double f0 = normToFreq ((float) x / (float) width, viewLo(), viewHi()), f1 = normToFreq ((float) (x + 1) / (float) width, viewLo(), viewHi());
         const double k0 = f0 / binHz, k1 = f1 / binHz;
         const int a0 = (int) std::ceil (k0), a1 = juce::jmin ((int) std::floor (k1), maxBin);
         float p = 0.0f;
@@ -236,7 +315,7 @@ void SpectrumModule::mapColumns (const std::vector<float>& power, std::vector<fl
     if (slope != 0.0f)
         for (int x = 0; x < width; ++x)
         {
-            const float f = normToFreq (((float) x + 0.5f) / (float) width);
+            const float f = normToFreq (((float) x + 0.5f) / (float) width, viewLo(), viewHi());
             out[(size_t) x] += slope * std::log2 (f / 1000.0f);
         }
 }
@@ -245,9 +324,10 @@ void SpectrumModule::ballistics (Curve& c, const std::vector<float>& fresh, bool
 {
     if ((int) c.db.size() != width)
     {
-        c.db.assign ((size_t) width, -150.0f);
-        c.avg.assign ((size_t) width, -150.0f);
-        c.hold.assign ((size_t) width, -150.0f);
+        // Arranca desde el espectro actual (sin "destellos" falsos al cambiar tamaño o zoom)
+        c.db = fresh;
+        c.avg = fresh;
+        c.hold = fresh;
         c.holdAge.assign ((size_t) width, 0.0f);
     }
     static const float releaseDbPerSec[] { 60.0f, 28.0f, 12.0f };     // Peak
@@ -342,7 +422,7 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (textDim.withAlpha (0.7f));
         g.drawText (juce::String ((int) db), juce::Rectangle<float> (r.getX() + 2, y + 1, 30, 11), juce::Justification::left);
     }
-    drawFreqGrid (g, r, true);
+    drawFreqGrid (g, r, false, viewLo(), viewHi());
 
     if (a.db.empty() || (int) a.db.size() != area.getWidth())
         return;
@@ -389,12 +469,12 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
         for (int x = 0; x < (int) a.db.size(); x += 2)
         {
             const float excess = a.db[(size_t) x] - a.avg[(size_t) x];
-            if (excess > 3.0f)
+            if (excess > 6.0f)
             {
-                const float t = juce::jlimit (0.0f, 1.0f, (excess - 3.0f) / 9.0f);
+                const float t = juce::jlimit (0.0f, 1.0f, (excess - 6.0f) / 10.0f);
                 const float y = yFor (a.db[(size_t) x]);
-                g.setColour (juce::Colour (palette::mix (palette::frequency ((float) x / a.db.size()), palette::white, 0.6f)).withAlpha (0.55f * t));
-                g.fillRect (r.getX() + (float) x, y, 2.0f, juce::jmin (r.getBottom() - y, r.getHeight() * 0.3f * t + 6.0f));
+                g.setColour (juce::Colour (palette::mix (palette::frequency ((float) x / a.db.size()), palette::white, 0.6f)).withAlpha (0.4f * t));
+                g.fillRect (r.getX() + (float) x, y, 2.0f, juce::jmin (r.getBottom() - y, r.getHeight() * 0.12f * t + 4.0f));
             }
         }
 
@@ -434,6 +514,26 @@ void SpectrumModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
     {
         g.setColour (white.withAlpha (0.75f));
         g.strokePath (curvePath (a.hold, false), juce::PathStrokeType (1.0f));
+    }
+
+    // Etiquetas de frecuencia encima del relleno, con fondo para que se lean
+    {
+        const float lo = viewLo(), hi = viewHi();
+        const bool dense = hi / lo < 30.0f;
+        g.setFont (font (9.5f, true));
+        for (float f : { 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 90.0f, 100.0f, 200.0f, 300.0f, 400.0f, 500.0f, 600.0f, 700.0f, 800.0f, 900.0f,
+                         1000.0f, 2000.0f, 3000.0f, 4000.0f, 5000.0f, 6000.0f, 7000.0f, 8000.0f, 9000.0f, 10000.0f, 20000.0f })
+        {
+            const float m = f / std::pow (10.0f, std::floor (std::log10 (f)));
+            if (f < lo || f > hi || ! (dense || m == 1.0f || m == 2.0f || m == 5.0f)) continue;
+            const float x = r.getX() + freqToNorm (f, lo, hi) * r.getWidth();
+            const auto label = f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f);
+            auto box = juce::Rectangle<float> (x - 14, r.getBottom() - 13, 28, 12);
+            g.setColour (bgBottom.withAlpha (0.55f));
+            g.fillRoundedRectangle (box, 3.0f);
+            g.setColour (white.withAlpha (0.85f));
+            g.drawText (label, box, juce::Justification::centred);
+        }
     }
 
     g.setFont (font (9.5f, true));
@@ -603,7 +703,7 @@ void SpectrogramModule::paintContent (juce::Graphics& g, juce::Rectangle<int> ar
 //==============================================================================
 // VECTORSCOPE
 VectorscopeModule::VectorscopeModule (VisionProcessor& p)
-    : Module (p, 2, cyan, { "vsMode", "vsTrail", "vsAuto" })
+    : Module (p, 2, cyan, { "vsMode", "vsTrail", "vsAuto", "vsDots", "vsBright" })
 {
 }
 
@@ -644,12 +744,16 @@ void VectorscopeModule::update (Engine& e)
     for (int i = 0; i < n; i += stride)
         framePeak = juce::jmax (framePeak, std::abs (nl[(size_t) i]), std::abs (nr[(size_t) i]));
     gainPeak = framePeak > gainPeak ? framePeak : gainPeak + (framePeak - gainPeak) * (1.0f - std::exp (-dt / 1.5f));
-    const float gain = flag ("vsAuto") ? 0.85f / juce::jmax (0.02f, gainPeak) : 1.0f;
+    const float gain = (flag ("vsAuto") ? 0.85f / juce::jmax (0.02f, gainPeak) : 1.0f) * zoom();
 
     const float half = size * 0.5f;
     const float scale = half * 0.92f * gain;
     const float base = polar ? size * 0.9f : half;
-    const float bright = juce::jlimit (0.25f, 1.0f, 0.9f / std::sqrt ((float) juce::jmax (1, n / stride) / 800.0f));
+    // Brillo de cada punto (opción) y tamaño: 1, 2 o 3 píxeles según la opción y la resolución
+    static const float brightness[] { 0.55f, 1.0f, 1.8f };
+    const float bright = brightness[juce::jlimit (0, 2, choice ("vsBright"))]
+                         * juce::jlimit (0.45f, 1.0f, 1.2f / std::sqrt ((float) juce::jmax (1, n / stride) / 1500.0f));
+    const int dot = juce::jlimit (1, 4, (choice ("vsDots") + 1) * size / 300);
 
     for (int i = 0; i < n; i += stride)
     {
@@ -667,8 +771,8 @@ void VectorscopeModule::update (Engine& e)
             x = half + sx * scale;
             y = half - my * scale;
         }
-        const int ix = (int) x, iy = (int) y;
-        if (ix < 0 || iy < 0 || ix >= size || iy >= size)
+        const int ix = (int) x - dot / 2, iy = (int) y - dot / 2;
+        if (ix < 0 || iy < 0 || ix + dot > size || iy + dot > size)
             continue;
 
         // Color por ángulo: mono = verde, un solo lado = celeste, Side = rosa, fuera de fase = morado
@@ -678,9 +782,13 @@ void VectorscopeModule::update (Engine& e)
         if (L * R < -0.0001f && std::abs (L + R) < std::abs (L - R) * 0.5f)
             c = palette::violet;
 
-        auto* p = reinterpret_cast<juce::PixelARGB*> (bd.getPixelPointer (ix, iy));
-        auto add = [bright] (int v, uint32_t ch) { return (juce::uint8) juce::jmin (255, v + (int) (ch * 0.55f * bright)); };
-        p->setARGB (255, add (p->getRed(), (c >> 16) & 0xff), add (p->getGreen(), (c >> 8) & 0xff), add (p->getBlue(), c & 0xff));
+        auto add = [bright] (int v, uint32_t ch) { return (juce::uint8) juce::jmin (255, v + (int) (ch * 0.6f * bright)); };
+        for (int dy = 0; dy < dot; ++dy)
+            for (int dx = 0; dx < dot; ++dx)
+            {
+                auto* p = reinterpret_cast<juce::PixelARGB*> (bd.getPixelPointer (ix + dx, iy + dy));
+                p->setARGB (255, add (p->getRed(), (c >> 16) & 0xff), add (p->getGreen(), (c >> 8) & 0xff), add (p->getBlue(), c & 0xff));
+            }
     }
 
     // Correlación (promedio de ~300 ms)

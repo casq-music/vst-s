@@ -371,7 +371,7 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
 
     const int ch = choice ("scChannel");
     const bool rms = choice ("scMode") == 1;
-    const float halfH = r2.getHeight() * 0.48f, cy = r2.getCentreY();
+    const float halfH = r2.getHeight() * 0.48f * zoom(), cy = r2.getCentreY();
     const int W = juce::jmax (1, (int) r2.getWidth());
     const float glowAmt = juce::jlimit (0.0f, 1.0f, (peak - 0.6f) / 0.4f);
 
@@ -396,7 +396,7 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
             for (int k = 0; k < shown; ++k)
             {
                 const float x = r2.getX() + (float) k / (float) (shown - 1) * r2.getWidth();
-                const float y = cy - juce::jlimit (-1.1f, 1.1f, value (start + k, t)) * halfH;
+                const float y = cy - juce::jlimit (-1.1f / zoom(), 1.1f / zoom(), value (start + k, t)) * halfH;
                 if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
             }
             glowStroke (g, p, col, 1.5f, 0.3f + glowAmt);
@@ -423,8 +423,8 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
                     const float rv = (float) std::sqrt (sq / juce::jmax (1, i1 - i0));
                     mn = -rv; mx = rv;
                 }
-                lo[(size_t) x] = cy - juce::jlimit (-1.1f, 1.1f, mn) * halfH;
-                hi[(size_t) x] = cy - juce::jlimit (-1.1f, 1.1f, mx) * halfH;
+                lo[(size_t) x] = cy - juce::jlimit (-1.1f / zoom(), 1.1f / zoom(), mn) * halfH;
+                hi[(size_t) x] = cy - juce::jlimit (-1.1f / zoom(), 1.1f / zoom(), mx) * halfH;
             }
             p.startNewSubPath (r2.getX(), hi[0]);
             for (int x = 1; x < W; ++x) p.lineTo (r2.getX() + (float) x, hi[(size_t) x]);

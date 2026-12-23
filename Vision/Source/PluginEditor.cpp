@@ -117,7 +117,22 @@ void VisionEditor::timerCallback()
 void VisionEditor::layoutModules()
 {
     auto& apvts = audioProcessor.apvts;
-    const int solo = (int) apvts.getRawParameterValue ("solo")->load();
+    int solo = (int) apvts.getRawParameterValue ("solo")->load();
+
+    // Si se apaga (o se prende) un módulo estando en pantalla completa, se vuelve a la grilla
+    int mask = 0;
+    for (int i = 0; i < 9; ++i)
+        if (apvts.getRawParameterValue (VisionProcessor::moduleParamID (i))->load() > 0.5f)
+            mask |= 1 << i;
+    if (solo > 0 && ((mask & (1 << (solo - 1))) == 0 || (lastMask >= 0 && mask != lastMask)))
+    {
+        auto* param = apvts.getParameter ("solo");
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (0.0f);
+        param->endChangeGesture();
+        solo = 0;
+    }
+    lastMask = mask;
     int64_t key = (int64_t) solo * 1000003LL + (int64_t) contentArea.getWidth() * 7919LL + (int64_t) contentArea.getHeight() * 104729LL
                   + (int64_t) contentArea.getX() * 31LL + (int64_t) contentArea.getY() * 131LL;
     std::vector<int> active;
