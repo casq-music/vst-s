@@ -37,6 +37,10 @@ on:
         description: 'Plugins a compilar separados por coma (ej. Balance,Vision). Vacio = todos'
         required: false
         default: ''
+      windows_run:
+        description: 'Usar los Windows ya compilados de este run (numero). Vacio = compilar Windows'
+        required: false
+        default: ''
       macos:
         description: 'Compilar tambien para Mac'
         type: boolean
@@ -86,7 +90,7 @@ jobs:
   # estabilidad con parámetros extremos, clics y uso de CPU.
   crystals-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Crystals"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Crystals"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +104,7 @@ jobs:
   # deseada, fase lineal exacta, limites, headroom y que tan plano queda cada preset.
   balance-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Balance"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Balance"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,7 +117,7 @@ jobs:
   # Prueba de las curvas y filtros de tono de Spice (sin JUCE)
   spice-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Spice"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Spice"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -127,7 +131,7 @@ jobs:
   # techo y latencia del Maximizer, bypass sin clics, Match EQ y CPU
   apex-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Apex"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Apex"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -141,7 +145,7 @@ jobs:
   # recreación, transposición, ruido, reconstrucción espectral, estabilidad, clics y CPU.
   mirror-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Mirror"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Mirror"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -155,7 +159,7 @@ jobs:
   # recomendaciones, compresor, sidechain por frecuencia, limitador, choques, estilos y referencias.
   mixpal-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"MixPal"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"MixPal"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -169,7 +173,7 @@ jobs:
   # espectro estéreo, correlación por bandas, afinación, cromagrama, tonalidad y paleta.
   vision-dsp-test:
     needs: plan
-    if: contains(needs.plan.outputs.plugins, '"Vision"')
+    if: (github.event_name != 'workflow_dispatch' || inputs.windows_run == '') && contains(needs.plan.outputs.plugins, '"Vision"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -182,6 +186,7 @@ jobs:
   build-windows:
     name: build-windows (${{ matrix.plugin }})
     needs: plan
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_run == ''
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -274,16 +279,30 @@ jobs:
 
   # Run workflow con "release" = v1.2.0 crea el tag y el Release con los plugins.
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.release != ''
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release != ''
+      && needs.build-macos.result == 'success'
+      && (needs.build-windows.result == 'success' || (needs.build-windows.result == 'skipped' && inputs.windows_run != ''))
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Descargar los plugins compilados
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      - name: Descargar los Windows ya compilados (de otro run)
+        if: inputs.windows_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          run-id: ${{ inputs.windows_run }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          pattern: '*-Windows-*'
 
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
