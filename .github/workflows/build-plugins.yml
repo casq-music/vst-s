@@ -46,7 +46,7 @@ on:
         required: false
         default: ''
       override_run:
-        description: 'Run (numero) con plugins recien compilados que reemplazan a los de windows_run/mac_run'
+        description: 'Runs (numeros, separados por coma) con plugins recien compilados que reemplazan a los de windows_run/mac_run'
         required: false
         default: ''
       mac_runner:
@@ -338,12 +338,14 @@ jobs:
 
       - name: Descargar los plugins actualizados (reemplazan a los anteriores)
         if: inputs.override_run != ''
-        uses: actions/download-artifact@v4
-        with:
-          path: override
-          run-id: ${{ inputs.override_run }}
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p override
+          for R in $(echo "${{ inputs.override_run }}" | tr ',' ' '); do
+            gh run download "$R" --repo "$GITHUB_REPOSITORY" -D override
+          done
+          ls override
 
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
