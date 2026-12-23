@@ -193,7 +193,7 @@ private:
 
     juce::Range<float> zoomRange() const override { return { 0.5f, 32.0f }; }
 
-    std::vector<float> l, r;
+    std::vector<float> l, r, trig, prevShape;
     int shown = 0, start = 0;
     float peak = 0.0f;
 };

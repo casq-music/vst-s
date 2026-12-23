@@ -330,24 +330,94 @@ void ScopeModule::update (Engine& e)
     shown = juce::jmax (16, (int) (windows[juce::jlimit (0, 5, choice ("scWindow"))] * fs));
     const bool trigger = flag ("scTrigger") && shown < (int) (0.25 * fs);
     const int search = trigger ? juce::jmin (shown * 2, 16384) : 0;
+    // Ventanas largas: cada píxel resume un número entero de muestras, alineado al tiempo absoluto.
+    // Así la imagen avanza de a píxeles completos y no "tiembla" entre cuadros.
+    const int W = juce::jmax (1, content().getWidth());
+    uint64_t end = e.total();
+    if (shown > W)
+    {
+        const int spp = (shown + W - 1) / W;
+        shown = spp * W;
+        end = (end / (uint64_t) spp) * (uint64_t) spp;
+    }
     const int n = shown + search;
     l.resize ((size_t) n);
     r.resize ((size_t) n);
-    e.latest (n, l.data(), r.data());
+    if (! e.endingAt (end, n, l.data(), r.data()))
+        e.latest (n, l.data(), r.data());
 
     start = search;
     if (trigger)
     {
-        // Cruce por cero ascendente (lo más reciente posible) de la señal mostrada
+        // Señal de disparo: la mostrada, filtrada a graves (así se engancha a la fundamental y no
+        // a los hi-hats), con histéresis. Entre los cruces candidatos se elige el que más se
+        // parece al cuadro anterior: la onda queda quieta.
         const int ch = choice ("scChannel");
-        auto sig = [&] (int i) { return ch == 2 ? l[(size_t) i] - r[(size_t) i] : l[(size_t) i] + r[(size_t) i]; };
-        for (int i = search - 1; i > 0; --i)
-            if (sig (i - 1) < 0.0f && sig (i) >= 0.0f)
+        const double win = (double) shown / fs;
+        const float fc = (float) juce::jlimit (30.0, 400.0, 3.0 / win);
+        const float k = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * fc / (float) fs);
+        trig.resize ((size_t) n);
+        float s1 = 0.0f, s2 = 0.0f;
+        double energy = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float x = ch == 2 ? l[(size_t) i] - r[(size_t) i] : l[(size_t) i] + r[(size_t) i];
+            s1 += (x - s1) * k;
+            s2 += (s1 - s2) * k;
+            trig[(size_t) i] = s2;
+            energy += (double) s2 * s2;
+        }
+        const float hyst = 0.15f * (float) std::sqrt (energy / n);
+
+        constexpr int shapePoints = 128;
+        auto shapeAt = [&] (int p, std::vector<float>& out)
+        {
+            out.resize (shapePoints);
+            for (int j = 0; j < shapePoints; ++j)
+                out[(size_t) j] = trig[(size_t) (p + (int) ((int64_t) j * (shown - 1) / (shapePoints - 1)))];
+        };
+
+        std::vector<float> cand;
+        int best = -1;
+        double bestScore = 1e30;
+        bool armed = false;
+        int found = 0;
+        for (int i = search - 1; i > 0 && found < 24; --i)
+        {
+            // Recorriendo hacia atrás: un cruce ascendente es pasar de > +h (más nuevo) a < -h (más viejo)
+            if (trig[(size_t) i] > hyst) armed = true;
+            if (armed && trig[(size_t) i - 1] < 0.0f && trig[(size_t) i] >= 0.0f)
             {
-                start = i;
-                break;
+                // confirmar que antes estuvo bajo -h
+                bool low = false;
+                for (int j = i - 1; j >= juce::jmax (0, i - (int) (fs / fc)); --j)
+                    if (trig[(size_t) j] < -hyst) { low = true; break; }
+                if (! low) continue;
+                ++found;
+                armed = false;
+                if (prevShape.size() != (size_t) shapePoints)
+                {
+                    best = i;
+                    break;
+                }
+                shapeAt (i, cand);
+                double score = 0.0;
+                for (int j = 0; j < shapePoints; ++j)
+                    score += std::abs (cand[(size_t) j] - prevShape[(size_t) j]);
+                score *= 1.0 + 0.02 * found;           // a igualdad, preferir lo más reciente
+                if (score < bestScore) { bestScore = score; best = i; }
             }
+        }
+        if (best > 0)
+        {
+            start = best;
+            shapeAt (best, prevShape);
+        }
+        else
+            prevShape.clear();
     }
+    else
+        prevShape.clear();
 
     float pk = 0.0f;
     for (int i = start; i < start + shown; ++i)
@@ -409,7 +479,7 @@ void ScopeModule::paintContent (juce::Graphics& g, juce::Rectangle<int> area)
             std::vector<float> lo ((size_t) W), hi ((size_t) W);
             for (int x = 0; x < W; ++x)
             {
-                const int i0 = start + (int) ((int64_t) x * shown / W), i1 = start + (int) ((int64_t) (x + 1) * shown / W);
+                const int i0 = start + (int) ((int64_t) x * shown / W), i1 = start + (int) ((int64_t) (x + 1) * shown / W);   // exacto si shown = spp * W
                 float mn = 0, mx = 0;
                 double sq = 0;
                 for (int i = i0; i < juce::jmax (i0 + 1, i1); ++i)
