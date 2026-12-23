@@ -316,6 +316,50 @@ jobs:
           retention-days: 90
 
   # Run workflow con "release" = v1.2.0 crea el tag y el Release con los plugins.
+  # Prueba rápida (sin publicar): junta todos los plugins de Windows de este run en UNA descarga,
+  # con una carpeta por plugin, igual que el zip de los Releases.
+  windows-bundle:
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release == ''
+      && needs.build-windows.result == 'success'
+    needs: [plan, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar los plugins de Windows de este run
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: '*-Windows-*'
+
+      - name: Instrucciones de instalación
+        uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: .github
+
+      - name: Armar las carpetas
+        env:
+          PLUGINS: ${{ needs.plan.outputs.plugins }}
+        run: |
+          AV=v1.2.0
+          mkdir -p win
+          for P in $(echo "$PLUGINS" | jq -r '.[]'); do
+            N="$P"; [ "$P" = "CrystalsLink" ] && N="Crystals Link"
+            mkdir -p "win/$N"
+            cp -r "artifacts/$P-VST3-Windows-$AV"/*.vst3 "win/$N/"
+          done
+          if [ -f "artifacts/Balance-App-Windows-$AV/Balance.exe" ]; then cp "artifacts/Balance-App-Windows-$AV/Balance.exe" "win/Balance/"; fi
+          cp src/.github/install-windows.txt "win/INSTALL.txt"
+          find win -maxdepth 2 | sort
+
+      - name: Guardar como una sola descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: CASQ-Plugins-Windows-PRUEBA
+          path: win
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release != ''

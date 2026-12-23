@@ -9,7 +9,7 @@ namespace vision::ui
 Module::Module (VisionProcessor& p, int index, juce::Colour c, juce::StringArray optionIDs)
     : proc (p), moduleIndex (index), accent (c), options (std::move (optionIDs))
 {
-    setOpaque (false);
+    setOpaque (true);       // pinta todo su rectángulo: así la ventana no se redibuja detrás en cada cuadro
 }
 
 int Module::choice (const char* id) const
@@ -24,6 +24,7 @@ void Module::paint (juce::Graphics& g)
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     struct Timing { double t; ~Timing() { paintCostMs() += juce::Time::getMillisecondCounterHiRes() - t; } } timing { t0 };
 
+    g.fillAll (juce::Colour (0xff0e0f15));     // mismo color del chasis en las esquinas redondeadas
     const auto b = getLocalBounds().toFloat().reduced (0.5f);
     casq::style::drawRecessedPanel (g, b, 8.0f);
     g.setColour (outline);
@@ -250,10 +251,10 @@ void glowStroke (juce::Graphics& g, const juce::Path& p, juce::Colour c, float w
 {
     glow = juce::jlimit (0.0f, 1.0f, glow);
     // Uniones en bisel (las redondeadas son muy caras con miles de puntos)
-    if (glow > 0.02f)
+    if (glow > 0.45f)       // el halo solo aparece en los golpes fuertes (antes estaba siempre: costaba fps)
     {
         g.setColour (c.withAlpha (0.16f * glow));
-        g.strokePath (p, juce::PathStrokeType (width * 4.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
+        g.strokePath (p, juce::PathStrokeType (width * 3.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
     }
     g.setColour (c);
     g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));

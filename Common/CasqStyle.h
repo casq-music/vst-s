@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <map>
 
 // Estilo "físico" compartido por los plugins CASQ: chasis negro mate, paneles hundidos,
 // cápsulas con luz de fondo (backlight) y knobs de dos niveles con una pestaña de color.
@@ -32,37 +33,46 @@ namespace casq::style
         g.drawRoundedRectangle (r.reduced (0.6f), radius, 1.2f);
     }
 
-    // Sombra interior liviana (sin desenfoque, para que sea barata aunque se repinte seguido)
+    // Sombra interior liviana: solo una franja degradada arriba + el borde (barata aunque se repinte 60 veces por segundo)
     inline void innerShade (juce::Graphics& g, juce::Rectangle<float> r, float radius, float strength = 1.0f)
     {
-        juce::Graphics::ScopedSaveState s (g);
-        g.reduceClipRegion (rounded (r, radius));
-        for (int i = 0; i < 4; ++i)
-        {
-            const float a = 0.22f * strength * (float) (4 - i) / 4.0f;
-            g.setColour (juce::Colours::black.withAlpha (a));
-            g.drawRoundedRectangle (r.translated (0.0f, 1.5f + (float) i * 1.5f).expanded (0.5f), radius, 2.5f);
-        }
-        g.setColour (juce::Colours::white.withAlpha (0.05f));
-        g.drawRoundedRectangle (r.reduced (0.5f).translated (0.0f, -1.0f), radius, 1.0f);
+        const float depth = juce::jmin (14.0f, r.getHeight() * 0.25f);
+        juce::Path band;
+        band.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), depth, radius, radius, true, true, false, false);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.45f * strength), 0.0f, r.getY(),
+                                                 juce::Colours::black.withAlpha (0.0f), 0.0f, r.getY() + depth, false));
+        g.fillPath (band);
+        g.setColour (juce::Colours::black.withAlpha (0.35f * strength));
+        g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
     }
 
-    // Chasis: el bloque negro mate de todo el plugin
+    // Chasis: el bloque negro mate de todo el plugin.
+    // Color sólido + una franja de luz arriba (rellenar toda la ventana con degradado costaba ~4 ms por cuadro).
     inline void drawChassis (juce::Graphics& g, juce::Rectangle<float> bounds)
     {
         g.fillAll (juce::Colour (0xff030304));
         const auto chassis = bounds.reduced (4.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff15161d), 0.0f, chassis.getY(),
-                                                 juce::Colour (0xff08090d), 0.0f, chassis.getBottom(), false));
+        g.setColour (juce::Colour (0xff0e0f15));
         g.fillRoundedRectangle (chassis, 22.0f);
-        bevel (g, chassis, 22.0f, 0.12f, 0.6f);
+
+        const auto top = chassis.withHeight (juce::jmin (140.0f, chassis.getHeight() * 0.3f));
+        if (g.clipRegionIntersects (top.toNearestInt()))
+        {
+            juce::Path band;
+            band.addRoundedRectangle (top.getX(), top.getY(), top.getWidth(), top.getHeight(), 22.0f, 22.0f, true, true, false, false);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff17181f), 0.0f, top.getY(),
+                                                     juce::Colour (0xff0e0f15), 0.0f, top.getBottom(), false));
+            g.fillPath (band);
+        }
+
+        g.setColour (juce::Colours::white.withAlpha (0.09f));
+        g.drawRoundedRectangle (chassis.reduced (0.6f), 22.0f, 1.2f);
     }
 
     // Panel hundido en el chasis
     inline void drawRecessedPanel (juce::Graphics& g, juce::Rectangle<float> r, float radius)
     {
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0b0c11), 0.0f, r.getY(),
-                                                 juce::Colour (0xff111219), 0.0f, r.getBottom(), false));
+        g.setColour (juce::Colour (0xff0e0f15));            // color sólido: rellenar grande con degradado cuesta más
         g.fillRoundedRectangle (r, radius);
         innerShade (g, r, radius);
         g.setColour (juce::Colours::white.withAlpha (0.05f));
@@ -117,18 +127,33 @@ namespace casq::style
         }
     }
 
-    // Halo de luz detrás de una cápsula (se llama desde el componente que está DETRÁS de ella)
+    // Halo de luz detrás de una cápsula (se llama desde el componente que está DETRÁS de ella).
+    // El desenfoque se calcula una sola vez por tamaño y color, y después solo se copia la imagen guardada.
     inline void drawHalo (juce::Graphics& g, juce::Rectangle<float> r, bool circle, juce::Colour colour, float amount = 1.0f)
     {
         r = r.reduced (1.0f, 2.0f);
         if (circle) r = r.withSizeKeepingCentre (r.getHeight(), r.getHeight());
-        if (! g.clipRegionIntersects (r.expanded (20.0f).toNearestInt()))
+        constexpr int pad = 24;
+        const auto dest = r.expanded ((float) pad);
+        if (r.isEmpty() || ! g.clipRegionIntersects (dest.toNearestInt()))
             return;
-        juce::Path p;
-        p.addRoundedRectangle (r, r.getHeight() * 0.5f);
-        juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 3 }).drawForPath (g, p);
-        juce::DropShadow (colour.withAlpha (0.55f * amount), 16, { 0, 2 }).drawForPath (g, p);
-        juce::DropShadow (colour.withAlpha (0.35f * amount), 6, { 0, 1 }).drawForPath (g, p);
+
+        const int w = juce::roundToInt (r.getWidth()), h = juce::roundToInt (r.getHeight());
+        const auto key = juce::String (w) + "x" + juce::String (h) + "_" + juce::String::toHexString ((int) colour.getARGB())
+                       + "_" + juce::String (juce::roundToInt (amount * 100.0f));
+        static std::map<juce::String, juce::Image> cache;
+        auto& img = cache[key];
+        if (! img.isValid())
+        {
+            img = juce::Image (juce::Image::ARGB, w + pad * 2, h + pad * 2, true, juce::SoftwareImageType());
+            juce::Graphics gi (img);
+            juce::Path p;
+            p.addRoundedRectangle (juce::Rectangle<float> ((float) pad, (float) pad, (float) w, (float) h), (float) h * 0.5f);
+            juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 3 }).drawForPath (gi, p);
+            juce::DropShadow (colour.withAlpha (0.55f * amount), 16, { 0, 2 }).drawForPath (gi, p);
+            juce::DropShadow (colour.withAlpha (0.35f * amount), 6, { 0, 1 }).drawForPath (gi, p);
+        }
+        g.drawImageAt (img, juce::roundToInt (dest.getX()), juce::roundToInt (dest.getY()));
     }
 
     inline bool isArrowButton (const juce::Component* c)

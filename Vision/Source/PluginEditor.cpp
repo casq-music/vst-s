@@ -10,7 +10,7 @@ namespace
     const juce::Colour moduleColours[9] { sky, violet, cyan, yellow, pink, green, violet, yellow, pink };
     const char* buttonNames[9] { "SPECTRUM", "SPECTROGRAM", "VECTOR", "LOUDNESS", "METERS", "SCOPE", "STEREO", "NOTES", "VISUALIZER" };
     const float moduleWeights[9] { 2.0f, 2.0f, 1.0f, 1.5f, 0.8f, 1.5f, 1.4f, 1.2f, 1.6f };
-    const int fpsByQuality[4] { 30, 45, 60, 90 };       // Low, Medium, High, Ultra (máximo 90)
+    const int fpsByQuality[4] { 36, 50, 60, 90 };       // Low, Medium, High, Ultra (máximo 90)
 }
 
 VisionEditor::VisionEditor (VisionProcessor& p)
