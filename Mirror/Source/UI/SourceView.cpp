@@ -56,12 +56,14 @@ void SourceView::update()
 
     auto& s = proc.apvts;
     const float ns = s.getRawParameterValue ("start")->load() * 0.01f;
+    const float ne = s.getRawParameterValue ("end")->load() * 0.01f;
     const float na = s.getRawParameterValue ("loopStart")->load() * 0.01f;
     const float nb = s.getRawParameterValue ("loopEnd")->load() * 0.01f;
     const int nl = (int) s.getRawParameterValue ("loop")->load();
-    if (ns != start || na != loopA || nb != loopB || nl != loopMode)
+    if (ns != start || ne != end || na != loopA || nb != loopB || nl != loopMode)
     {
         start = ns;
+        end = ne;
         loopA = na;
         loopB = nb;
         loopMode = nl;
@@ -256,6 +258,27 @@ void SourceView::paint (juce::Graphics& g)
                     juce::Justification::centredLeft);
     }
 
+    // Fuera del tramo Start..End: más oscuro
+    {
+        const float xs = af.getX() + start * af.getWidth();
+        const float xe = af.getX() + juce::jmax (end, start) * af.getWidth();
+        g.setColour (bgBottom.withAlpha (0.6f));
+        g.fillRect (af.getX(), af.getY(), xs - af.getX(), af.getHeight());
+        g.fillRect (xe, af.getY(), af.getRight() - xe, af.getHeight());
+    }
+
+    // Fin
+    {
+        const float x = af.getX() + juce::jmax (end, start) * af.getWidth();
+        g.setColour (violet.withAlpha (0.25f));
+        g.fillRect (x - 2.0f, af.getY(), 4.0f, af.getHeight());
+        g.setColour (violet);
+        g.drawVerticalLine ((int) x, af.getY(), af.getBottom());
+        juce::Path tri;
+        tri.addTriangle (x - 5.0f, af.getBottom(), x + 5.0f, af.getBottom(), x, af.getBottom() - 7.0f);
+        g.fillPath (tri);
+    }
+
     // Inicio
     {
         const float x = af.getX() + start * af.getWidth();
@@ -317,12 +340,17 @@ void SourceView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-void SourceView::setStartFromX (float x)
+void SourceView::setMarkerFromX (float x)
 {
     const auto af = plotArea().toFloat();
-    const float v = juce::jlimit (0.0f, 1.0f, (x - af.getX()) / af.getWidth()) * 100.0f;
-    if (auto* p = proc.apvts.getParameter ("start"))
-        p->setValueNotifyingHost (p->convertTo0to1 (v));
+    float v = juce::jlimit (0.0f, 1.0f, (x - af.getX()) / af.getWidth());
+    // Start y End no se cruzan
+    if (draggingParam == "start")
+        v = juce::jmin (v, end - 0.005f);
+    else
+        v = juce::jmax (v, start + 0.005f);
+    if (auto* p = proc.apvts.getParameter (draggingParam))
+        p->setValueNotifyingHost (p->convertTo0to1 (juce::jlimit (0.0f, 100.0f, v * 100.0f)));
 }
 
 void SourceView::mouseDown (const juce::MouseEvent& e)
@@ -334,22 +362,28 @@ void SourceView::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    if (auto* p = proc.apvts.getParameter ("start"))
+    // Se mueve el marcador más cercano al clic (Start o End)
+    const auto af = plotArea().toFloat();
+    const float xs = af.getX() + start * af.getWidth();
+    const float xe = af.getX() + end * af.getWidth();
+    draggingParam = std::abs ((float) e.x - xe) < std::abs ((float) e.x - xs) ? "end" : "start";
+    if (auto* p = proc.apvts.getParameter (draggingParam))
         p->beginChangeGesture();
-    setStartFromX ((float) e.x);
+    setMarkerFromX ((float) e.x);
 }
 
 void SourceView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (model != nullptr)
-        setStartFromX ((float) e.x);
+    if (model != nullptr && draggingParam.isNotEmpty())
+        setMarkerFromX ((float) e.x);
 }
 
 void SourceView::mouseUp (const juce::MouseEvent&)
 {
-    if (model != nullptr)
-        if (auto* p = proc.apvts.getParameter ("start"))
+    if (model != nullptr && draggingParam.isNotEmpty())
+        if (auto* p = proc.apvts.getParameter (draggingParam))
             p->endChangeGesture();
+    draggingParam = {};
 }
 
 bool SourceView::isInterestedInFileDrag (const juce::StringArray& files)
@@ -358,6 +392,43 @@ bool SourceView::isInterestedInFileDrag (const juce::StringArray& files)
         if (proc.canLoad (f))
             return true;
     return false;
+}
+
+namespace
+{
+    // Rutas dentro de un texto arrastrado (una por línea, con o sin "file://")
+    juce::StringArray pathsInText (const juce::String& text)
+    {
+        juce::StringArray out;
+        for (auto line : juce::StringArray::fromLines (text))
+        {
+            line = line.trim().unquoted();
+            if (line.startsWithIgnoreCase ("file://"))
+                line = juce::URL::removeEscapeChars (line.fromFirstOccurrenceOf ("file://", false, true)).trimCharactersAtStart ("/");
+            if (line.isNotEmpty() && juce::File::isAbsolutePath (line))
+                out.add (line);
+            else if (line.isNotEmpty() && juce::File::isAbsolutePath ("/" + line))
+                out.add ("/" + line);
+        }
+        return out;
+    }
+}
+
+bool SourceView::isInterestedInTextDrag (const juce::String& text)
+{
+    for (const auto& p : pathsInText (text))
+        if (proc.canLoad (p))
+            return true;
+    return false;
+}
+
+void SourceView::textDropped (const juce::String& text, int x, int y)
+{
+    juce::StringArray files;
+    for (const auto& p : pathsInText (text))
+        if (juce::File (p).existsAsFile())
+            files.add (p);
+    filesDropped (files, x, y);
 }
 
 void SourceView::filesDropped (const juce::StringArray& files, int, int)

@@ -8,6 +8,7 @@ namespace
 {
     const juce::String kFactoryPrefix = "factory:";
     const juce::String kDefaultSource = "factory:Saw Pluck";
+    const juce::String kRecordedPrefix = "recorded:";
     constexpr const char* kStateMagic = "MIRR";
 
     using PRange = juce::NormalisableRange<float>;
@@ -54,7 +55,10 @@ namespace
 
 //==============================================================================
 MirrorProcessor::MirrorProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "MirrorState", createParameterLayout()),
       presetManager (apvts, "Mirror", makeFactoryPresets(), { { sourceProperty.toString(), kDefaultSource } })
 {
@@ -64,6 +68,7 @@ MirrorProcessor::MirrorProcessor()
     qualityParam   = apvts.getRawParameterValue ("quality");
     rootParam      = apvts.getRawParameterValue ("root");
     startParam     = apvts.getRawParameterValue ("start");
+    endParam       = apvts.getRawParameterValue ("end");
     speedParam     = apvts.getRawParameterValue ("speed");
     loopParam      = apvts.getRawParameterValue ("loop");
     loopStartParam = apvts.getRawParameterValue ("loopStart");
@@ -154,6 +159,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MirrorProcessor::createParam
     // Reproducción
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "start", 1 }, "Start", PRange (0.0f, 100.0f, 0.01f), 0.0f,
                                                         AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "end", 1 }, "End", PRange (0.0f, 100.0f, 0.01f), 100.0f,
+                                                        AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "speed", 1 }, "Speed", skewed (0.0f, 400.0f, 100.0f, 0.1f), 100.0f,
                                                         AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (percent)));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "loop", 1 }, "Loop", StringArray { "Off", "Loop", "Ping-Pong" }, 0));
@@ -243,6 +250,12 @@ std::vector<casq::FactoryPreset> MirrorProcessor::makeFactoryPresets()
 //==============================================================================
 void MirrorProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    currentRate = sampleRate;
+    if ((int) recordBuffer.size() != (int) (mirror::kMaxSeconds * sampleRate))
+    {
+        recordState.store (kRecIdle);
+        recordBuffer.assign ((size_t) (mirror::kMaxSeconds * sampleRate), 0.0f);
+    }
     synth.prepare (sampleRate);
     synth.setModel (audioModel.get());
     renderBuffer.setSize (2, juce::jmax (1, samplesPerBlock));
@@ -253,13 +266,23 @@ void MirrorProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 bool MirrorProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+        return false;
+    // Entrada de sidechain (para REC): apagada, mono o estéreo
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
 }
 
 mirror::SynthParams MirrorProcessor::readParams() const noexcept
 {
     mirror::SynthParams p;
     p.start = startParam->load() * 0.01f;
+    p.end = endParam->load() * 0.01f;
     p.speed = speedParam->load() * 0.01f;
     p.loop = (mirror::LoopMode) juce::jlimit (0, 2, (int) loopParam->load());
     p.loopStart = loopStartParam->load() * 0.01f;
@@ -309,6 +332,52 @@ void MirrorProcessor::handleMidi (const juce::MidiMessage& m)
 void MirrorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    // REC: graba la entrada de sidechain (antes de escribir la salida, que comparte el búfer)
+    // Se lee TODA entrada que mande el host (Live puede mandar el sidechain por el bus principal o el auxiliar)
+    const int recState = recordState.load();
+    const int inChans = juce::jmin (getTotalNumInputChannels(), buffer.getNumChannels());
+    {
+        float peak = 0.0f;
+        for (int c = 0; c < inChans; ++c)
+            peak = juce::jmax (peak, buffer.getMagnitude (c, 0, buffer.getNumSamples()));
+        inputPeak.store (peak);
+        if (peak > 0.0001f)
+            inputSeenCounter.store (0);
+        else
+            inputSeenCounter.fetch_add (1);
+    }
+    if ((recState == kRecArmed || recState == kRecRecording) && inChans > 0)
+    {
+        juce::AudioBuffer<float> sc (buffer.getArrayOfWritePointers(), inChans, buffer.getNumSamples());
+        const int chans = inChans;
+        {
+            int state = recState;
+            int pos = recordLength.load();
+            const int cap = (int) recordBuffer.size();
+            for (int i = 0; i < sc.getNumSamples(); ++i)
+            {
+                float v = 0.0f;
+                for (int c = 0; c < chans; ++c)
+                    v += sc.getSample (c, i);
+                v /= (float) chans;
+                if (state == kRecArmed && std::abs (v) > 0.003f)       // empieza con el primer sonido (> -50 dB)
+                    state = kRecRecording;
+                if (state == kRecRecording)
+                {
+                    if (pos >= cap)
+                    {
+                        state = kRecDone;
+                        break;
+                    }
+                    recordBuffer[(size_t) pos++] = v;
+                }
+            }
+            recordLength.store (pos);
+            if (state != recState)
+                recordState.store (state);
+        }
+    }
 
     // ¿Hay un modelo nuevo? (sin bloquear: si el hilo de mensajes lo tiene tomado, se intenta en el próximo bloque)
     if (swapLock.tryEnter())
@@ -443,6 +512,11 @@ bool MirrorProcessor::resolveSource (const juce::String& key, std::vector<float>
         return true;
     }
 
+    if (key.startsWith (kRecordedPrefix))
+    {
+        error = "Recording not found in this project";
+        return false;
+    }
     return readAudioFile (juce::File (key), audio, rate, error);
 }
 
@@ -451,6 +525,8 @@ juce::String MirrorProcessor::getSourceName() const
     const auto key = apvts.state.getProperty (sourceProperty).toString();
     if (key.startsWith (kFactoryPrefix))
         return key.fromFirstOccurrenceOf (kFactoryPrefix, false, false);
+    if (key.startsWith (kRecordedPrefix))
+        return key.fromFirstOccurrenceOf (kRecordedPrefix, false, false);
     return juce::File (key).getFileName();
 }
 
@@ -489,10 +565,66 @@ bool MirrorProcessor::loadFile (const juce::File& file, mirror::SourceType type,
         status = error;
         return false;
     }
+    loadAudio (std::move (audio), rate, file.getFullPathName(), type);
+    return true;
+}
 
+//==============================================================================
+// REC por sidechain
+void MirrorProcessor::toggleRecording()
+{
+    const int s = recordState.load();
+    if (s == kRecIdle || s == kRecDone)
+    {
+        recordLength.store (0);
+        recordState.store (kRecArmed);
+    }
+    else if (s == kRecArmed)
+        recordState.store (kRecIdle);
+    else if (s == kRecRecording)
+        recordState.store (kRecDone);
+}
+
+bool MirrorProcessor::isSidechainConnected() const
+{
+    return getTotalNumInputChannels() > 0;
+}
+
+bool MirrorProcessor::isInputArriving() const
+{
+    // ~1,5 s sin señal = no llega nada
+    return inputSeenCounter.load() < (int) (1.5 * currentRate / juce::jmax (1, getBlockSize()));
+}
+
+bool MirrorProcessor::takeFinishedRecording()
+{
+    if (recordState.load() != kRecDone)
+        return false;
+    recordState.store (kRecIdle);
+    const int n = recordLength.load();
+    if (n < (int) (0.2 * currentRate))
+    {
+        status = "Recording too short";
+        return false;
+    }
+    pendingRecording.assign (recordBuffer.begin(), recordBuffer.begin() + n);
+    return true;
+}
+
+void MirrorProcessor::loadRecording (mirror::SourceType type)
+{
+    if (pendingRecording.empty())
+        return;
+    const auto name = "Recording " + juce::Time::getCurrentTime().formatted ("%H-%M-%S");
+    loadAudio (std::move (pendingRecording), currentRate, kRecordedPrefix + name, type);
+    pendingRecording.clear();
+}
+
+void MirrorProcessor::loadAudio (std::vector<float> audio, double rate, const juce::String& key, mirror::SourceType type)
+{
     sourceAudio = std::move (audio);
     sourceRate = rate;
-    loadedKey = file.getFullPathName();
+    loadedKey = key;
 
     // Queda como "embebido" para guardarlo en el proyecto
     embeddedAudio = sourceAudio;
@@ -506,7 +638,6 @@ bool MirrorProcessor::loadFile (const juce::File& file, mirror::SourceType type,
 
     apvts.state.setProperty (sourceProperty, loadedKey, nullptr);
     startAnalysis();
-    return true;
 }
 
 //==============================================================================

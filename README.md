@@ -8,9 +8,12 @@ VST3 plugins built with JUCE and CMake.
 |---|---|
 | [Spice](Spice/) | Saturation with 6 curves, tone control and 4x oversampling |
 | [Crystals](Crystals/) | Harmonic resonator with 7 resonance types |
+| [Crystals Link](CrystalsLink/) | MIDI track instrument that sends your notes to Crystals in Ableton Live |
 | [Apex](Apex/) | Mixing and mastering suite with 21 modules (Core, Modern, Vintage) |
 | [Balance](Balance/) | Headphone correction (SoundID-style) for mixing on a flat response |
 | [Mirror](Mirror/) | Resynthesis synth: recreates any sample as a playable instrument |
+| [MixPal](MixPal/) | Mix assistant: recommends per-track EQ, compression and levels, detects clashes and processes the master |
+| [Vision](Vision/) | Audio analyzer with 9 modules: spectrum, spectrogram, vectorscope, loudness, meters and more |
 
 ## Features
 
@@ -26,6 +29,7 @@ VST3 plugins built with JUCE and CMake.
 - 7 resonance types: Glass, Saw, Square, Bell, String, Sub and Vowel
 - Resonances tuned to a root note and scale (or individual notes), with optional MIDI control
 - Depth, Decay, Spread, Shift, Drift and Tilt controls, plus a note range
+- Glide between notes (also controllable from Crystals Link)
 - Glowing-line visuals of the active resonances
 - Factory presets (Colour Bass Stab, Metal Ring, Plucked Strings, Sub Weight, Hollow Square and more), Init, and saving your own presets
 
@@ -49,6 +53,8 @@ VST3 plugins built with JUCE and CMake.
 - Strength, Bass, Treble and Boost controls, Safe Highs, and L/R separate or averaged correction
 - Automatic headroom so the correction never clips
 - Response graph showing the measurement, target and correction
+- **Balance app** (Windows): the same correction as a standalone app, fed from a virtual audio cable,
+  so the correction is never part of an export
 
 ### Mirror
 - Resynthesis synth: load a sample and play it as an instrument
@@ -56,27 +62,51 @@ VST3 plugins built with JUCE and CMake.
 - Tell it what the sound is: Tonal, Bell, Voice, Drums, Texture or Auto (detects it)
 - Two engines: additive (harmonics + noise) for pitched sounds, spectral for drums and textures
 - 4 quality levels (Eco, Normal, High, Ultra) to balance detail and CPU
-- Start, Speed (freeze up to 400%, independent of pitch), Loop / Ping-Pong, Coarse / Fine, Flat pitch
+- Start and End markers, Speed (freeze up to 400%, independent of pitch), Loop / Ping-Pong, Coarse / Fine, Flat pitch, pitch bend
+- REC button: record straight from the sidechain input (e.g. your vocal track in Live) and recreate it
 - Tone, Noise, Bright, Formant, Inharm and Keep Formants
 - ADSR envelope with live graph, Voices (mono legato), Unison, Detune, Width, Glide, Velocity
 - The sample is saved inside your Live set
 - Factory presets, Init, and saving your own presets
 
+### Crystals Link
+- Instrument for a MIDI track in Ableton Live: sends your notes to Crystals (Live doesn't send MIDI to audio effects)
+- 8 link channels, so several Crystals can follow different MIDI tracks
+- Glide knob shared with Crystals
+
+### MixPal
+- One plugin with two modes: **Track** (on each track) and **Hub** (on the master)
+- Track mode listens and recommends EQ, compression, levels and frequency unmasking; Preview lets you try it, the changes are made on each track
+- Automatic detection of the instrument and of the song's style
+- Hub: level and tonal advice per track, clashes between tracks, and master processing (EQ, glue compression, mono bass, width, limiter)
+- 6 genres with 36 styles (general + subgenres such as Colour Bass, Tearout, Riddim), or your own reference tracks
+
+### Vision
+- 9 modules you can show together in a grid or one at a time in full screen: Spectrum, Spectrogram, Vectorscope, Loudness, Meters, Oscilloscope, Stereo Bands, Notes and an experimental Visualizer
+- Peak and RMS modes in the Spectrum, Spectrogram, Meters and Oscilloscope
+- EBU R128 loudness (momentary, short term, integrated, LRA, true peak, PLR) with streaming and club targets
+- Spectrogram with selectable detail, speed, range, scale and colour maps
+- Pitch, tuner and key detection for basses and vocals
+- Quality selector (Low to Ultra) to balance detail and CPU
+- CASQ colour palette with reactive glow on transients and peaks
+
 ## Download
 
 Download the latest version from the **[Releases](../../releases/latest)** page.
-Each plugin comes in a **Windows** and a **macOS** version (universal: Intel and Apple Silicon).
+There are two downloads, **CASQ-Plugins-<version>-Windows.zip** and **CASQ-Plugins-<version>-macOS.zip**
+(universal: Intel and Apple Silicon), each with one folder per plugin.
 
 Development builds are available in the **Actions** tab (Artifacts section of each run).
 
 ### Windows
 
-1. Unzip `<Plugin>-v1.1.0-Windows.zip` and copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+1. Unzip `CASQ-Plugins-<version>-Windows.zip` and copy each `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 2. Rescan plugins in your DAW.
+3. Optional: `Balance\Balance.exe` is the Balance app (headphone correction outside the DAW).
 
 ### macOS
 
-1. Unzip `<Plugin>-v1.1.0-macOS.zip` and copy the `.vst3` file to `~/Library/Audio/Plug-Ins/VST3/`.
+1. Unzip `CASQ-Plugins-<version>-macOS.zip` and copy each `.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
 2. The plugins are not notarized by Apple. If your DAW blocks them or doesn't show them,
    run this in Terminal (replace `Spice` with the plugin name):
 

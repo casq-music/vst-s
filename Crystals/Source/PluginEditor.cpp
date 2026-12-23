@@ -5,7 +5,7 @@ using namespace crystals::ui;
 
 namespace
 {
-    constexpr int kWidth = 980;
+    constexpr int kWidth = 1040;
     constexpr int kHeight = 664;
 
     const char* const kNoteLabels[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -23,6 +23,7 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
       shiftKnob  (p.apvts, "shift",  "Shift",  "st", 2),
       driftKnob  (p.apvts, "drift",  "Drift",  "%",  0),
       tiltKnob   (p.apvts, "tilt",   "Tilt",   "%",  0),
+      glideKnob  (p.apvts, "glide",  "Glide",  "s",  2),
       outKnob    (p.apvts, "out",    "Out",    "dB", 1),
       presetBar  (p.presetManager),
       rangeBar   (*p.apvts.getParameter ("low"), *p.apvts.getParameter ("high"))
@@ -32,7 +33,7 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
     addAndMakeVisible (spectrum);
     addAndMakeVisible (presetBar);
 
-    for (auto* knob : { &depthKnob, &decayKnob, &spreadKnob, &shiftKnob, &driftKnob, &tiltKnob, &outKnob })
+    for (auto* knob : { &depthKnob, &decayKnob, &spreadKnob, &shiftKnob, &driftKnob, &tiltKnob, &glideKnob, &outKnob })
         addAndMakeVisible (*knob);
 
     addAndMakeVisible (rangeBar);
@@ -54,6 +55,14 @@ CrystalsEditor::CrystalsEditor (CrystalsProcessor& p)
 
     addAndMakeVisible (midiButton);
     midiAttachment = std::make_unique<ButtonAttachment> (p.apvts, "midi", midiButton);
+    midiButton.setTooltip ("MIDI: the notes come from your keyboard. In Ableton Live, put \"Crystals Link\" as the instrument "
+                           "of a MIDI track and choose the same Link channel here.");
+
+    linkBox.addItemList ({ "Link Off", "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 1);
+    linkBox.setJustificationType (juce::Justification::centred);
+    linkBox.setTooltip ("Crystals Link channel to listen to (MIDI mode).");
+    addAndMakeVisible (linkBox);
+    linkAttachment = std::make_unique<ComboAttachment> (p.apvts, "link", linkBox);
 
     // Botones de notas
     for (int i = 0; i < 12; ++i)
@@ -83,9 +92,13 @@ CrystalsEditor::~CrystalsEditor()
 void CrystalsEditor::timerCallback()
 {
     const auto mask = audioProcessor.getEffectiveMask();
+    const int linkState = audioProcessor.isMidiModeOn() ? (audioProcessor.isLinkSending() ? 2 : 1) : 0;
 
-    if (mask != shownMask)
+    if (mask != shownMask || linkState != shownLinkState)
+    {
+        shownLinkState = linkState;
         refreshNotes (mask);
+    }
 }
 
 void CrystalsEditor::refreshNotes (std::uint16_t mask)
@@ -102,7 +115,13 @@ void CrystalsEditor::refreshNotes (std::uint16_t mask)
             caption << (caption.isEmpty() ? "" : "   ") << kNoteLabels[i];
     }
 
-    noteCaption.setText (caption.isEmpty() ? "No notes selected" : caption, juce::dontSendNotification);
+    if (caption.isEmpty())
+        caption = "No notes selected";
+    if (shownLinkState == 2)
+        caption = "LINK  -  " + caption;
+    else if (shownLinkState == 1)
+        caption = "MIDI (waiting for notes)  -  " + caption;
+    noteCaption.setText (caption, juce::dontSendNotification);
 }
 
 void CrystalsEditor::noteClicked (int pitchClass)
@@ -183,7 +202,7 @@ void CrystalsEditor::resized()
     // Tres paneles inferiores
     leftPanel  = area.removeFromLeft (280);
     area.removeFromLeft (12);
-    rightPanel = area.removeFromRight (270);
+    rightPanel = area.removeFromRight (330);
     area.removeFromRight (12);
     midPanel   = area;
 
@@ -210,6 +229,8 @@ void CrystalsEditor::resized()
         rootBox.setBounds (row.removeFromLeft (66));
         row.removeFromLeft (8);
         midiButton.setBounds (row.removeFromRight (70));
+        row.removeFromRight (6);
+        linkBox.setBounds (row.removeFromRight (84));
         row.removeFromRight (8);
         scaleBox.setBounds (row);
 
@@ -245,9 +266,10 @@ void CrystalsEditor::resized()
         rangeBar.setBounds (inner.removeFromBottom (50));
         inner.removeFromBottom (4);
 
-        const int w = inner.getWidth() / 3;
+        const int w = inner.getWidth() / 4;
         shiftKnob.setBounds (inner.removeFromLeft (w));
         driftKnob.setBounds (inner.removeFromLeft (w));
-        tiltKnob.setBounds (inner);
+        tiltKnob.setBounds (inner.removeFromLeft (w));
+        glideKnob.setBounds (inner);
     }
 }

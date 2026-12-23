@@ -32,23 +32,24 @@ private:
     crystals::ui::SpectrumView spectrum;
 
     crystals::ui::LabelledKnob depthKnob, decayKnob, spreadKnob;
-    crystals::ui::LabelledKnob shiftKnob, driftKnob, tiltKnob;
+    crystals::ui::LabelledKnob shiftKnob, driftKnob, tiltKnob, glideKnob;
     crystals::ui::LabelledKnob outKnob;
     casq::PresetBar presetBar;
     crystals::ui::RangeBar rangeBar;
 
-    juce::ComboBox rootBox, scaleBox, typeBox;
+    juce::ComboBox rootBox, scaleBox, typeBox, linkBox;
     juce::ToggleButton midiButton { "MIDI" };
     std::array<std::unique_ptr<crystals::ui::NoteButton>, 12> noteButtons;
     juce::Label noteCaption;
 
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    std::unique_ptr<ComboAttachment> rootAttachment, scaleAttachment, typeAttachment;
+    std::unique_ptr<ComboAttachment> rootAttachment, scaleAttachment, typeAttachment, linkAttachment;
     std::unique_ptr<ButtonAttachment> midiAttachment;
 
     juce::Rectangle<int> headerArea, leftPanel, midPanel, rightPanel;
     std::uint16_t shownMask = 0xFFFF;      // fuerza la primera actualización
+    int shownLinkState = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CrystalsEditor)
 };

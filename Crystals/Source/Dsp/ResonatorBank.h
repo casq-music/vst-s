@@ -52,6 +52,7 @@ struct BankParams
     float spread = 0.0f;            // 0..1  desafina L y R en sentidos opuestos (ancho estéreo)
     float tiltDbPerOctave = 0.0f;   // inclinación del volumen de las voces según su altura
     int   type = 0;                 // ResonanceType
+    float glideSeconds = 0.0f;      // al cambiar de notas, las nuevas se deslizan desde las anteriores
 };
 
 class ResonatorBank
@@ -92,6 +93,7 @@ private:
         double gain = 0.0;                    // ganancia actual (sube/baja suavemente)
         double driftPhase1 = 0.0, driftPhase2 = 0.0;
         double driftRate1  = 0.1, driftRate2  = 0.03;
+        double glideOffset = 0.0;             // semitonos que le faltan para llegar a su nota (glide)
     };
 
     struct PartialSpec { double ratio = 1.0, gain = 0.0, decayScale = 1.0; };
@@ -108,6 +110,8 @@ private:
     double curLogDecay = 0.0;
     double curShift = 0.0, curDrift = 0.0, curSpread = 0.0, curTilt = 0.0;
     bool   firstChunk = true;
+    std::uint16_t prevMask = 0;
+    void startGlide (int lowNote, int highNote) noexcept;
 
     std::array<Voice, kNumVoices> voices;
     std::array<double, kChunkSize> acc[kMaxChannels] {};

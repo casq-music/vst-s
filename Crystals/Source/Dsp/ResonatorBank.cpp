@@ -159,6 +159,43 @@ void ResonatorBank::process (const float* const* in, float* const* out, int numC
     }
 }
 
+// Al cambiar las notas: cada nota nueva parte desde la nota anterior más cercana y se desliza a la suya
+void ResonatorBank::startGlide (int lowNote, int highNote) noexcept
+{
+    const std::uint16_t newMask = target.noteMask;
+    const bool glide = target.glideSeconds > 0.0005f && prevMask != 0;
+
+    for (int vi = 0; vi < kNumVoices; ++vi)
+    {
+        const int note = kMinNote + vi;
+        const bool nowWanted = ((newMask >> (note % 12)) & 1) != 0 && note >= lowNote && note <= highNote;
+        const bool wasWanted = ((prevMask >> (note % 12)) & 1) != 0 && note >= lowNote && note <= highNote;
+        auto& v = voices[(std::size_t) vi];
+
+        if (! nowWanted || wasWanted)
+            continue;
+
+        v.glideOffset = 0.0;
+        if (! glide)
+            continue;
+
+        int best = 999;
+        for (int d = 1; d <= 12 && best == 999; ++d)
+            for (int sgn : { -1, 1 })
+            {
+                const int other = note + sgn * d;
+                if (other >= lowNote && other <= highNote && ((prevMask >> (((other % 12) + 12) % 12)) & 1) != 0)
+                {
+                    best = sgn * d;
+                    break;
+                }
+            }
+        if (best != 999)
+            v.glideOffset = (double) best;
+    }
+    prevMask = newMask;
+}
+
 void ResonatorBank::processChunk (const float* const* in, float* const* out, int numChannels, int start, int n) noexcept
 {
     // ---------------------------------------------------------------- 1. Suavizar parámetros
@@ -199,6 +236,12 @@ void ResonatorBank::processChunk (const float* const* in, float* const* out, int
     const int lowNote  = std::min (target.lowNote, target.highNote);
     const int highNote = std::max (target.lowNote, target.highNote);
 
+    if (target.noteMask != prevMask)
+        startGlide (lowNote, highNote);
+    // El glide avanza de forma exponencial: llega (~98%) en el tiempo elegido
+    const double glideCoef = target.glideSeconds > 0.0005f
+                                 ? std::exp (-chunkSeconds / (0.25 * (double) target.glideSeconds)) : 0.0;
+
     for (int c = 0; c < numChannels; ++c)
         std::fill_n (acc[c].begin(), n, 0.0);
 
@@ -225,7 +268,10 @@ void ResonatorBank::processChunk (const float* const* in, float* const* out, int
                             + 0.35 * std::sin (2.0 * kPi * v.driftPhase2);
         const double driftSemis = curDrift * 0.30 * wobble;            // hasta +-30 centésimas
 
-        const double centrePitch = (double) note + curShift + driftSemis;
+        v.glideOffset *= glideCoef;
+        if (std::abs (v.glideOffset) < 1.0e-4)
+            v.glideOffset = 0.0;
+        const double centrePitch = (double) note + curShift + driftSemis + v.glideOffset;
         const double centreFreq  = 440.0 * std::exp2 ((centrePitch - 69.0) / 12.0);
 
         const bool audible = wanted && centreFreq < nyquistLimit && centreFreq > 8.0;

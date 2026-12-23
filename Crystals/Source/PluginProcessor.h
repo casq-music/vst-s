@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "CrystalsLink.h"
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -12,11 +14,11 @@
 
 // El procesador conecta el motor DSP (ResonatorBank) con JUCE: declara los
 // parámetros, recibe el audio y el MIDI, y mezcla la señal original con la resonada.
-class CrystalsProcessor : public juce::AudioProcessor
+class CrystalsProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     CrystalsProcessor();
-    ~CrystalsProcessor() override = default;
+    ~CrystalsProcessor() override { stopTimer(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -50,6 +52,7 @@ public:
     // Notas que están sonando ahora (según escala, notas manuales o MIDI)
     std::uint16_t getEffectiveMask() const noexcept;
     bool isMidiModeOn() const noexcept { return midiParam->load() > 0.5f; }
+    bool isLinkSending() const noexcept;     // hay un Crystals Link activo en el canal elegido
 
     // Pasa a la escala "Custom" con exactamente estas notas
     void setCustomMask (std::uint16_t mask);
@@ -77,6 +80,12 @@ private:
     std::atomic<float>* scaleParam  = nullptr;
     std::atomic<float>* typeParam   = nullptr;
     std::atomic<float>* midiParam   = nullptr;
+    std::atomic<float>* linkParam   = nullptr;
+    std::uint32_t lastLinkSequence = 0;
+    std::atomic<float>* glideParam  = nullptr;
+    casq::GlideSync glideSync;
+    int glideSyncChannel = -1;
+    void timerCallback() override;
     std::array<std::atomic<float>*, 12> noteParams {};
 
     crystals::ResonatorBank bank;

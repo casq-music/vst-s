@@ -55,6 +55,16 @@ public:
 
     // Carga un archivo de audio indicando qué tipo de sonido es (hilo de mensajes)
     bool loadFile (const juce::File& file, mirror::SourceType type, juce::String& error);
+
+    // REC: graba lo que entra por el sidechain (empieza con el primer sonido, máximo 30 s)
+    enum { kRecIdle = 0, kRecArmed, kRecRecording, kRecDone };
+    void toggleRecording();
+    int getRecordState() const noexcept { return recordState.load(); }
+    double getRecordedSeconds() const noexcept { return recordLength.load() / currentRate; }
+    bool isSidechainConnected() const;
+    bool isInputArriving() const;
+    bool takeFinishedRecording();                       // true si hay una grabación lista para cargar
+    void loadRecording (mirror::SourceType type);
     juce::String getAudioWildcard() const { return formats.getWildcardForAllFormats(); }
     bool canLoad (const juce::String& path) const;
 
@@ -88,6 +98,12 @@ private:
     void handleMidi (const juce::MidiMessage& m);
 
     juce::AudioFormatManager formats;
+
+    void loadAudio (std::vector<float> audio, double rate, const juce::String& key, mirror::SourceType type);
+    double currentRate = 44100.0;
+    std::vector<float> recordBuffer, pendingRecording;
+    std::atomic<int> recordState { kRecIdle }, recordLength { 0 }, inputSeenCounter { 1 << 20 };
+    std::atomic<float> inputPeak { 0.0f };
 
     // ---- Fuente (hilo de mensajes)
     std::vector<float> sourceAudio;
@@ -126,6 +142,7 @@ private:
     std::atomic<float>* qualityParam = nullptr;
     std::atomic<float>* rootParam = nullptr;
     std::atomic<float>* startParam = nullptr;
+    std::atomic<float>* endParam = nullptr;
     std::atomic<float>* speedParam = nullptr;
     std::atomic<float>* loopParam = nullptr;
     std::atomic<float>* loopStartParam = nullptr;

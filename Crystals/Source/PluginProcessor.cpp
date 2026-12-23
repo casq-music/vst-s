@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "CrystalsLink.h"
 #include "PluginEditor.h"
 
 #include <cmath>
@@ -54,6 +55,9 @@ CrystalsProcessor::CrystalsProcessor()
     scaleParam  = apvts.getRawParameterValue ("scale");
     typeParam   = apvts.getRawParameterValue ("type");
     midiParam   = apvts.getRawParameterValue ("midi");
+    linkParam   = apvts.getRawParameterValue ("link");
+    glideParam  = apvts.getRawParameterValue ("glide");
+    startTimerHz (15);
 
     for (int i = 0; i < 12; ++i)
         noteParams[(size_t) i] = apvts.getRawParameterValue ("n" + juce::String (i));
@@ -93,6 +97,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout CrystalsProcessor::createPar
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 25.0f,
         juce::AudioParameterFloatAttributes().withLabel ("%")));
 
+    // Glide: al cambiar de notas, las nuevas se deslizan desde las anteriores (se comparte con Crystals Link)
+    {
+        NormalisableRange<float> r (0.0f, 2.0f, 0.001f);
+        r.setSkewForCentre (0.25f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide", r, 0.0f));
+    }
+
     layout.add (std::make_unique<juce::AudioParameterFloat> (
         ParameterID { "tilt", 1 }, "Tilt",
         NormalisableRange<float> (-100.0f, 100.0f, 0.1f), 0.0f,
@@ -125,6 +136,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CrystalsProcessor::createPar
 
     layout.add (std::make_unique<juce::AudioParameterBool> (
         ParameterID { "midi", 1 }, "MIDI", false));
+
+    // Canal de Crystals Link (las notas llegan desde una pista MIDI de Live)
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        ParameterID { "link", 1 }, "MIDI Link",
+        juce::StringArray { "Link Off", "Link 1", "Link 2", "Link 3", "Link 4", "Link 5", "Link 6", "Link 7", "Link 8" }, 1));
 
     // Notas manuales (se usan cuando la escala es "Custom"). Por defecto: Do pentatónica mayor.
     const std::uint16_t defaultCustom = crystals::scaleMask (0, 3);
@@ -228,6 +244,34 @@ bool CrystalsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 }
 
 //==============================================================================
+// Mantiene el glide igual que el de Crystals Link (si se usa el modo MIDI con Link)
+void CrystalsProcessor::timerCallback()
+{
+    const int linkIndex = midiParam->load() > 0.5f ? (int) linkParam->load() : 0;
+    auto* link = casq::CrystalsLink::instance().channel (linkIndex);
+    if (link == nullptr)
+    {
+        glideSyncChannel = -1;
+        return;
+    }
+    if (linkIndex != glideSyncChannel)
+    {
+        glideSync = {};
+        glideSyncChannel = linkIndex;
+    }
+    const float v = glideSync.update (*link, glideParam->load(), casq::CrystalsLink::isRecent (link->senderBeat.load()));
+    if (v >= 0.0f)
+        if (auto* p = apvts.getParameter ("glide"))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+}
+
+bool CrystalsProcessor::isLinkSending() const noexcept
+{
+    if (auto* link = casq::CrystalsLink::instance().channel ((int) linkParam->load()))
+        return casq::CrystalsLink::isRecent (link->senderBeat.load());
+    return false;
+}
+
 void CrystalsProcessor::handleMidi (const juce::MidiBuffer& midi)
 {
     for (const auto metadata : midi)
@@ -264,6 +308,24 @@ void CrystalsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     handleMidi (midi);
 
+    // Notas desde Crystals Link (instrumento en una pista MIDI)
+    if (midiParam->load() > 0.5f)
+    {
+        const int linkIndex = (int) linkParam->load();
+        if (auto* link = casq::CrystalsLink::instance().channel (linkIndex))
+        {
+            link->listenerBeat.store (casq::CrystalsLink::nowMs(), std::memory_order_relaxed);
+            const auto seq = link->sequence.load (std::memory_order_acquire);
+            if (seq != lastLinkSequence)
+            {
+                lastLinkSequence = seq;
+                const auto mask = (std::uint16_t) (link->latched.load (std::memory_order_relaxed) & 0x0FFFu);
+                if (mask != 0)
+                    latchedMask.store (mask);
+            }
+        }
+    }
+
     if (numCh == 0 || numSamples == 0)
         return;
 
@@ -275,6 +337,7 @@ void CrystalsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     bp.decaySeconds    = decayParam->load();
     bp.shiftSemitones  = shiftParam->load();
     bp.drift           = driftParam->load() / 100.0f;
+    bp.glideSeconds    = glideParam->load();
     bp.spread          = spreadParam->load() / 100.0f;
     bp.tiltDbPerOctave = tiltParam->load() / 100.0f * 4.5f;
     bp.type            = (int) typeParam->load();

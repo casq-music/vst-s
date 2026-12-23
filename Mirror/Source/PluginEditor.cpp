@@ -17,6 +17,7 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
       presetBar (p.presetManager),
       envelopeView (p.apvts),
       startKnob     (p.apvts, "start",     "Start"),
+      endKnob       (p.apvts, "end",       "End"),
       speedKnob     (p.apvts, "speed",     "Speed"),
       loopStartKnob (p.apvts, "loopStart", "Loop In"),
       loopEndKnob   (p.apvts, "loopEnd",   "Loop Out"),
@@ -45,7 +46,7 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
     addAndMakeVisible (presetBar);
     addAndMakeVisible (envelopeView);
 
-    for (auto* k : { &startKnob, &speedKnob, &loopStartKnob, &loopEndKnob, &coarseKnob, &fineKnob,
+    for (auto* k : { &startKnob, &endKnob, &speedKnob, &loopStartKnob, &loopEndKnob, &coarseKnob, &fineKnob,
                      &sinesKnob, &noiseKnob, &brightKnob, &formantKnob, &inharmKnob,
                      &attackKnob, &decayKnob, &sustainKnob, &releaseKnob,
                      &voicesKnob, &unisonKnob, &detuneKnob, &widthKnob, &glideKnob, &velocityKnob, &outKnob })
@@ -57,6 +58,26 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
     loadButton.setColour (juce::ComboBox::outlineColourId, cyan.withAlpha (0.7f));
     loadButton.onClick = [this] { chooseFile(); };
     addAndMakeVisible (loadButton);
+
+    recButton.setColour (juce::TextButton::buttonColourId, violet.withAlpha (0.14f));
+    recButton.setColour (juce::TextButton::textColourOffId, text);
+    recButton.onClick = [this]
+    {
+        if (audioProcessor.getRecordState() == MirrorProcessor::kRecIdle && ! audioProcessor.isInputArriving()
+            && ! audioProcessor.isSidechainConnected())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Mirror - REC",
+                "REC records what comes into Mirror's sidechain.\n\n"
+                "In Ableton Live: open Mirror's Sidechain section (the triangle on the device title bar), "
+                "choose the track to record in \"Audio From\" (your vocal track, or a track with the mic), then press REC and play.");
+            return;
+        }
+        audioProcessor.toggleRecording();
+        updateRecButton();
+    };
+    recButton.setTooltip ("Record from the sidechain input: press REC, then play. It starts with the first sound "
+                          "and stops when you press again (max 30 s).");
+    addAndMakeVisible (recButton);
 
     sourceView.onLoadClicked = [this] { chooseFile(); };
     sourceView.onFileDropped = [this] (const juce::File& f) { askTypeAndLoad (f); };
@@ -103,6 +124,13 @@ MirrorEditor::~MirrorEditor()
 void MirrorEditor::timerCallback()
 {
     sourceView.update();
+    updateRecButton();
+    if (audioProcessor.takeFinishedRecording())
+        askType ("your recording", [safe = juce::Component::SafePointer<MirrorEditor> (this)] (mirror::SourceType type)
+        {
+            if (safe != nullptr)
+                safe->audioProcessor.loadRecording (type);
+        });
     envelopeView.refresh();
 }
 
@@ -125,8 +153,34 @@ void MirrorEditor::chooseFile()
 
 void MirrorEditor::askTypeAndLoad (const juce::File& file)
 {
+    askType (file.getFileNameWithoutExtension(), [safe = juce::Component::SafePointer<MirrorEditor> (this), file] (mirror::SourceType type)
+    {
+        if (safe == nullptr)
+            return;
+        juce::String error;
+        if (! safe->audioProcessor.loadFile (file, type, error))
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Mirror", error);
+    });
+}
+
+void MirrorEditor::updateRecButton()
+{
+    const int s = audioProcessor.getRecordState();
+    if (s == MirrorProcessor::kRecArmed)
+        recButton.setButtonText (audioProcessor.isInputArriving() ? "WAITING..." : "NO INPUT");
+    else if (s == MirrorProcessor::kRecRecording)
+        recButton.setButtonText ("STOP  " + juce::String (audioProcessor.getRecordedSeconds(), 1) + " s");
+    else
+        recButton.setButtonText ("REC");
+    recButton.setColour (juce::TextButton::buttonColourId,
+                         (s == MirrorProcessor::kRecArmed || s == MirrorProcessor::kRecRecording) ? juce::Colour (0xffff5a6e)
+                                                                                                    : violet.withAlpha (0.14f));
+}
+
+void MirrorEditor::askType (const juce::String& name, std::function<void (mirror::SourceType)> onChosen)
+{
     juce::PopupMenu menu;
-    menu.addSectionHeader ("What kind of sound is \"" + file.getFileNameWithoutExtension() + "\"?");
+    menu.addSectionHeader ("What kind of sound is \"" + name + "\"?");
     menu.addItem (1, "Auto - detect it for me");
     menu.addSeparator();
     menu.addItem (2, "Tonal - bass, lead, pad, keys, plucks");
@@ -136,14 +190,10 @@ void MirrorEditor::askTypeAndLoad (const juce::File& file)
     menu.addItem (6, "Texture - noise, ambience, risers, FX");
 
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&loadButton).withMinimumWidth (300),
-                        [safe = juce::Component::SafePointer<MirrorEditor> (this), file] (int result)
+                        [onChosen] (int result)
                         {
-                            if (safe == nullptr || result <= 0)
-                                return;
-
-                            juce::String error;
-                            if (! safe->audioProcessor.loadFile (file, (mirror::SourceType) (result - 1), error))
-                                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Mirror", error);
+                            if (result > 0)
+                                onChosen ((mirror::SourceType) (result - 1));
                         });
 }
 
@@ -230,6 +280,8 @@ void MirrorEditor::resized()
     {
         auto bar = barArea;
         loadButton.setBounds (bar.removeFromLeft (130));
+        bar.removeFromLeft (8);
+        recButton.setBounds (bar.removeFromLeft (110));
 
         auto place = [&bar] (juce::Rectangle<int>& caption, juce::ComboBox& box, int captionW, int boxW)
         {
@@ -249,9 +301,9 @@ void MirrorEditor::resized()
 
     // Cuatro paneles
     const int gap = 12;
-    playPanel = area.removeFromLeft (300);
+    playPanel = area.removeFromLeft (336);
     area.removeFromLeft (gap);
-    timbrePanel = area.removeFromLeft (270);
+    timbrePanel = area.removeFromLeft (256);
     area.removeFromLeft (gap);
     voicePanel = area.removeFromRight (210);
     area.removeFromRight (gap);
@@ -265,13 +317,15 @@ void MirrorEditor::resized()
         title.removeFromRight (6);
         loopBox.setBounds (title.removeFromRight (112).withSizeKeepingCentre (112, 24));
 
-        const int w = inner.getWidth() / 3;
+        const int w = inner.getWidth() / 4;
         auto row1 = inner.removeFromTop (inner.getHeight() / 2);
         startKnob.setBounds (row1.removeFromLeft (w));
+        endKnob.setBounds (row1.removeFromLeft (w));
         speedKnob.setBounds (row1.removeFromLeft (w));
         coarseKnob.setBounds (row1);
         loopStartKnob.setBounds (inner.removeFromLeft (w));
         loopEndKnob.setBounds (inner.removeFromLeft (w));
+        inner.removeFromLeft (w);
         fineKnob.setBounds (inner);
     }
 

@@ -1,0 +1,12 @@
+CASQ Plugins - Windows
+
+1. Copy each ".vst3" folder (inside the plugin folders) to:
+   C:\Program Files\Common Files\VST3\
+2. Rescan plugins in your DAW.
+
+Balance app (Balance\Balance.exe): headphone correction outside your DAW, so it is never
+part of an export. Open it and follow the setup steps it shows (virtual audio cable).
+If Windows shows a SmartScreen warning: More info > Run anyway
+(or right-click the zip > Properties > Unblock before unzipping).
+
+When updating, delete the old .vst3 folders first.

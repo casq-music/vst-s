@@ -391,6 +391,49 @@ int main()
         }
     }
 
+    // ------------------------------------------------------------------ Glide
+    std::printf ("9. Glide entre notas\n");
+    {
+        const double fs = 48000.0;
+        for (float glide : { 0.0f, 0.4f })
+        {
+            ResonatorBank b;
+            b.prepare (fs);
+            auto p = baseParams ((std::uint16_t) (1u << 0));      // Do
+            p.lowNote = 60; p.highNote = 71;                     // solo una octava: C4..B4
+            p.glideSeconds = glide;
+            b.setParams (p);
+            std::vector<float> in (512), out (512);
+            std::mt19937 rng (5);
+            std::uniform_real_distribution<float> u (-0.1f, 0.1f);
+            auto run = [&] (int blocks)
+            {
+                for (int k = 0; k < blocks; ++k)
+                {
+                    for (auto& v : in) v = u (rng);
+                    const float* ip[1] = { in.data() }; float* op[1] = { out.data() };
+                    b.process (ip, op, 1, 512);
+                }
+            };
+            run (40);
+            p.noteMask = (std::uint16_t) (1u << 4);              // Mi: 4 semitonos arriba
+            b.setParams (p);
+            run (2);                                             // ~21 ms después del cambio
+            const float early = b.getVoicePitch (64 - kMinNote);
+            run (90);                                            // ~1 s después
+            const float late = b.getVoicePitch (64 - kMinNote);
+            if (glide > 0.0f)
+            {
+                check (early < 63.5f && early >= 60.0f, "con glide: al cambiar, la nota nueva parte cerca de la anterior", early, "MIDI");
+                check (std::abs (late - 64.0f) < 0.05f, "con glide: llega a su nota", late, "MIDI");
+            }
+            else
+            {
+                check (std::abs (early - 64.0f) < 0.05f, "sin glide: salta directo a la nota", early, "MIDI");
+            }
+        }
+    }
+
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");
     return failures == 0 ? 0 : 1;
 }

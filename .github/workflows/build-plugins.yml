@@ -1,37 +1,92 @@
-name: CASQ Plugins v1.1.0
-run-name: CASQ Plugins v1.1.0
+name: CASQ Plugins v1.2.0
+run-name: CASQ Plugins v1.2.0
 
 # Se ejecuta cuando cambias el código de un plugin, y también a mano
-# desde la pestaña Actions -> "CASQ Plugins v1.1.0" -> Run workflow.
+# desde la pestaña Actions -> "CASQ Plugins v1.2.0" -> Run workflow.
 on:
   push:
     paths:
       - 'Spice/**'
       - 'Crystals/**'
+      - 'CrystalsLink/**'
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
       - 'Mirror/**'
+      - 'MixPal/**'
+      - 'Vision/**'
       - '.github/workflows/build-plugins.yml'
   pull_request:
     paths:
       - 'Spice/**'
       - 'Crystals/**'
+      - 'CrystalsLink/**'
       - 'Balance/**'
       - 'Common/**'
       - 'Apex/**'
       - 'Mirror/**'
+      - 'MixPal/**'
+      - 'Vision/**'
   workflow_dispatch:
     inputs:
       release:
-        description: 'Version para publicar como Release (ej. v1.1.0). Vacio = solo compilar'
+        description: 'Version para publicar como Release (ej. v1.2.0). Vacio = solo compilar'
         required: false
         default: ''
+      plugins:
+        description: 'Plugins a compilar separados por coma (ej. Balance,Vision). Vacio = todos'
+        required: false
+        default: ''
+      macos:
+        description: 'Compilar tambien para Mac'
+        type: boolean
+        required: false
+        default: true
 
 jobs:
+  # Decide qué plugins compilar: en un push, solo los que cambiaron (si cambia Common o el
+  # workflow, todos); a mano, los indicados en "plugins" (vacío = todos). Un Release compila todos.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.pick.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          WANTED: ${{ inputs.plugins }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          ALL="Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision"
+          PICK=""
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$' && git cat-file -e "$BEFORE" 2>/dev/null; then
+            CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            if echo "$CHANGED" | grep -qE '^(Common/|\.github/)'; then
+              PICK="$ALL"
+            else
+              for P in $ALL; do
+                echo "$CHANGED" | grep -q "^$P/" && PICK="$PICK $P"
+              done
+            fi
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ -n "$WANTED" ] && [ -z "$RELEASE" ]; then
+            PICK=$(echo "$WANTED" | tr ',' ' ')
+          else
+            PICK="$ALL"
+          fi
+          [ -z "$(echo $PICK)" ] && PICK="$ALL"
+          JSON=$(printf '%s\n' $PICK | jq -R . | jq -sc .)
+          echo "Plugins: $JSON"
+          echo "plugins=$JSON" >> "$GITHUB_OUTPUT"
+
   # Prueba rápida del motor de audio de Crystals (sin JUCE): mide afinación, caída,
   # estabilidad con parámetros extremos, clics y uso de CPU.
   crystals-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Crystals"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +99,8 @@ jobs:
   # Prueba del motor de correccion de Balance (sin JUCE): error del FIR real contra la curva
   # deseada, fase lineal exacta, limites, headroom y que tan plano queda cada preset.
   balance-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Balance"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +112,8 @@ jobs:
 
   # Prueba de las curvas y filtros de tono de Spice (sin JUCE)
   spice-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Spice"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +126,8 @@ jobs:
   # Prueba del motor de Apex (sin JUCE): estabilidad de los 21 modulos, transparencia,
   # techo y latencia del Maximizer, bypass sin clics, Match EQ y CPU
   apex-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Apex"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +140,8 @@ jobs:
   # Prueba del motor de Mirror (sin JUCE): detección del tipo de sonido, fidelidad de la
   # recreación, transposición, ruido, reconstrucción espectral, estabilidad, clics y CPU.
   mirror-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Mirror"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,13 +151,42 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
 
+  # Prueba del motor de MixPal (sin JUCE): loudness EBU, analizador, reconocimiento de instrumentos,
+  # recomendaciones, compresor, sidechain por frecuencia, limitador, choques, estilos y referencias.
+  mixpal-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"MixPal"')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor DSP
+        working-directory: MixPal
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
+  # Prueba del motor de Vision (sin JUCE): loudness EBU R128 (integrado, LRA, true peak),
+  # espectro estéreo, correlación por bandas, afinación, cromagrama, tonalidad y paleta.
+  vision-dsp-test:
+    needs: plan
+    if: contains(needs.plan.outputs.plugins, '"Vision"')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar las pruebas del motor de analisis
+        working-directory: Vision
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
+          ./dsp_test
+
   build-windows:
     name: build-windows (${{ matrix.plugin }})
+    needs: plan
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror]
+        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
 
     defaults:
       run:
@@ -115,19 +207,31 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-Windows-v1.1.0
+          name: ${{ matrix.plugin }}-VST3-Windows-v1.2.0
           path: ${{ matrix.plugin }}/build/${{ matrix.plugin }}_artefacts/Release/VST3
+          if-no-files-found: error
+          retention-days: 90
+
+      # Balance también se entrega como aplicación (corrige fuera de Ableton)
+      - name: Guardar la app de Balance
+        if: matrix.plugin == 'Balance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Balance-App-Windows-v1.2.0
+          path: Balance/build/Balance_artefacts/Release/Standalone/Balance.exe
           if-no-files-found: error
           retention-days: 90
 
   # Version para Mac: binario universal (Apple Silicon + Intel), firmado ad-hoc.
   # Se comprime con ditto para que el .vst3 conserve permisos y estructura de bundle.
   build-macos:
+    needs: plan
+    if: github.event_name != 'workflow_dispatch' || inputs.macos || inputs.release != ''
     runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
-        plugin: [Spice, Crystals, Balance, Apex, Mirror]
+        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
 
     defaults:
       run:
@@ -148,8 +252,9 @@ jobs:
 
       - name: Firmar (ad-hoc) y comprimir el VST3
         run: |
-          VST="build/${{ matrix.plugin }}_artefacts/Release/VST3/${{ matrix.plugin }}.vst3"
-          lipo -info "$VST/Contents/MacOS/${{ matrix.plugin }}"
+          VST=$(ls -d build/${{ matrix.plugin }}_artefacts/Release/VST3/*.vst3 | head -1)
+          BIN=$(ls "$VST/Contents/MacOS/" | head -1)
+          lipo -info "$VST/Contents/MacOS/$BIN"
           codesign --force --deep --sign - "$VST"
           codesign --verify --verbose "$VST"
           mkdir -p dist
@@ -158,12 +263,12 @@ jobs:
       - name: Guardar el VST3 como descarga
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.plugin }}-VST3-macOS-v1.1.0
+          name: ${{ matrix.plugin }}-VST3-macOS-v1.2.0
           path: ${{ matrix.plugin }}/dist
           if-no-files-found: error
           retention-days: 90
 
-  # Run workflow con "release" = v1.1.0 crea el tag y el Release con los plugins.
+  # Run workflow con "release" = v1.2.0 crea el tag y el Release con los plugins.
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.release != ''
     needs: [build-windows, build-macos]
@@ -176,21 +281,33 @@ jobs:
         with:
           path: artifacts
 
-      - name: Preparar los archivos del Release
-        run: |
-          V="${{ inputs.release }}"
-          mkdir -p release
-          for P in Spice Crystals Balance Apex Mirror; do
-            (cd "artifacts/$P-VST3-Windows-v1.1.0" && zip -qr "$GITHUB_WORKSPACE/release/$P-$V-Windows.zip" "$P.vst3")
-            cp "artifacts/$P-VST3-macOS-v1.1.0/$P.vst3.zip" "release/$P-$V-macOS.zip"
-          done
-          ls -la release
-
       - name: Descargar las notas del Release
         uses: actions/checkout@v4
         with:
           path: src
           sparse-checkout: .github
+
+      - name: Preparar los archivos del Release
+        run: |
+          V="${{ inputs.release }}"
+          mkdir -p release win mac
+          name_of() { if [ "$1" = "CrystalsLink" ]; then echo "Crystals Link"; else echo "$1"; fi; }
+          for P in Spice Crystals CrystalsLink Balance Apex Mirror MixPal Vision; do
+            N="$(name_of "$P")"
+            # Windows: una carpeta por plugin con su .vst3 (y Balance.exe en Balance)
+            mkdir -p "win/$N"
+            cp -r artifacts/$P-VST3-Windows-$V/*.vst3 "win/$N/"
+            # macOS: una carpeta por plugin con su .vst3 firmado (se descomprime el zip de ditto)
+            mkdir -p "mac/$N"
+            unzip -q "artifacts/$P-VST3-macOS-$V/$P.vst3.zip" -d "mac/$N"
+          done
+          cp artifacts/Balance-App-Windows-$V/Balance.exe "win/Balance/"
+          cp src/.github/install-windows.txt "win/INSTALL.txt"
+          cp src/.github/install-macos.txt "mac/INSTALL.txt"
+          (cd win && zip -qr "$GITHUB_WORKSPACE/release/CASQ-Plugins-$V-Windows.zip" .)
+          (cd mac && zip -qry "$GITHUB_WORKSPACE/release/CASQ-Plugins-$V-macOS.zip" .)
+          unzip -l "release/CASQ-Plugins-$V-Windows.zip" | head -40
+          ls -la release
 
       - name: Crear el Release
         env:

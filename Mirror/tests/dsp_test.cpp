@@ -503,6 +503,35 @@ int main()
         }
     }
 
+    std::printf ("13. End: corta el sample donde se indica, sin clic\n");
+    {
+        const auto x = generateFactorySource ("Vowel Choir", sr);
+        for (SourceType t : { SourceType::Voice, SourceType::Texture })
+        {
+            const auto m = analyze (x, sr, t, Quality::Normal);
+            Synth s;
+            s.prepare (sr);
+            s.setModel (m.get());
+            auto p = defaults();
+            p.end = 0.5f;
+            s.setParams (p);
+            const auto y = renderNote (s, 57, m->duration, sr);
+            const double half = 0.5 * m->duration;
+            const double before = db (rms (y, (size_t) ((half - 0.3) * sr), (size_t) ((half - 0.1) * sr)));
+            const double after = db (rms (y, (size_t) ((half + 0.15) * sr), (size_t) ((half + 0.5) * sr)));
+            float maxJump = 0.0f, natural = 0.0f;
+            for (size_t i = 1; i < y.size(); ++i)
+            {
+                const float j = std::abs (y[i] - y[i - 1]);
+                if (i < (size_t) ((half - 0.2) * sr)) natural = std::max (natural, j);
+                else maxJump = std::max (maxJump, j);
+            }
+            check (before > -30.0 && after < -80.0, std::string (sourceTypeName ((int) t)) + ": suena hasta End y luego silencio ("
+                                                       + std::to_string (before) + " / " + std::to_string (after) + " dB)");
+            check (maxJump <= natural * 1.2f + 0.01f, std::string (sourceTypeName ((int) t)) + ": sin clic al cortar");
+        }
+    }
+
     std::printf ("\n%s (%d fallas)\n", failures == 0 ? "TODO OK" : "HAY FALLAS", failures);
     return failures == 0 ? 0 : 1;
 }

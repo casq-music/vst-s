@@ -22,6 +22,8 @@ private:
     void timerCallback() override;
     void chooseFile();
     void askTypeAndLoad (const juce::File& file);
+    void askType (const juce::String& name, std::function<void (mirror::SourceType)> onChosen);
+    void updateRecButton();
 
     MirrorProcessor& audioProcessor;
 
@@ -32,13 +34,13 @@ private:
     casq::PresetBar presetBar;
     mirror::ui::EnvelopeView envelopeView;
 
-    mirror::ui::LabelledKnob startKnob, speedKnob, loopStartKnob, loopEndKnob, coarseKnob, fineKnob;
+    mirror::ui::LabelledKnob startKnob, endKnob, speedKnob, loopStartKnob, loopEndKnob, coarseKnob, fineKnob;
     mirror::ui::LabelledKnob sinesKnob, noiseKnob, brightKnob, formantKnob, inharmKnob;
     mirror::ui::LabelledKnob attackKnob, decayKnob, sustainKnob, releaseKnob;
     mirror::ui::LabelledKnob voicesKnob, unisonKnob, detuneKnob, widthKnob, glideKnob, velocityKnob;
     mirror::ui::LabelledKnob outKnob;
 
-    juce::TextButton loadButton { "LOAD SAMPLE" };
+    juce::TextButton loadButton { "LOAD SAMPLE" }, recButton { "REC" };
     juce::ComboBox typeBox, qualityBox, rootBox, loopBox;
     juce::ToggleButton flatButton { "FLAT" }, keepButton { "KEEP FORMANTS" };
 
