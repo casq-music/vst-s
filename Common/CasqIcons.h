@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <map>
+#include <tuple>
 
 // Los mini logos de los plugins CASQ, todos con el mismo sistema para que se vean como una familia:
 //   - dibujados con líneas del mismo grosor y puntas redondeadas, dentro del mismo cuadrado
@@ -173,33 +174,49 @@ namespace casq::icons
             return out;
         }
 
-        inline juce::Image render (Icon icon, int size)
+        // Reduce en pasos de a la mitad (promedia bien los píxeles: sin dientes ni pixelado)
+        inline juce::Image shrinkTo (juce::Image img, int targetW, int targetH)
         {
-            constexpr int scale = 3;                  // se dibuja con más detalle y se reduce al mostrarlo
+            while (img.getWidth() / 2 >= targetW && img.getHeight() / 2 >= targetH)
+                img = img.rescaled (img.getWidth() / 2, img.getHeight() / 2, juce::Graphics::highResamplingQuality);
+            if (img.getWidth() != targetW || img.getHeight() != targetH)
+                img = img.rescaled (targetW, targetH, juce::Graphics::highResamplingQuality);
+            return img;
+        }
+
+        // Se dibuja a 4 veces la resolución final y se reduce a los píxeles exactos de la pantalla
+        // (physScale = escala de Windows/macOS, ej. 1.25, 1.5, 2), así se ve nítido a cualquier escala.
+        inline juce::Image render (Icon icon, int size, float physScale)
+        {
             const int pad = size / 2;                 // espacio para que el halo no quede cortado
-            const int full = (size + pad * 2) * scale;
+            const int logical = size + pad * 2;
+            const int outPx = juce::jmax (8, juce::roundToInt ((float) logical * physScale));
+            const float ss = (float) outPx * 4.0f / (float) logical;     // píxeles por punto al dibujar
+            const int full = outPx * 4;
 
             juce::Image shape (juce::Image::ARGB, full, full, true, juce::SoftwareImageType());
             {
                 juce::Graphics g (shape);
-                paintShape (g, juce::Rectangle<float> ((float) (pad * scale), (float) (pad * scale),
-                                                       (float) (size * scale), (float) (size * scale)), icon);
+                paintShape (g, juce::Rectangle<float> ((float) pad * ss, (float) pad * ss, (float) size * ss, (float) size * ss), icon);
             }
 
-            const auto wide   = blurred (shape, 6, 11, (float) size * 0.075f);
-            const auto narrow = blurred (shape, 3, 9, (float) size * 0.06f);
+            const float k = ss / 3.0f;                // el desenfoque se ajusta a la resolución
+            const auto wide   = blurred (shape, juce::jmax (1, juce::roundToInt (6.0f * k)), 11, (float) size * 0.075f);
+            const auto narrow = blurred (shape, juce::jmax (1, juce::roundToInt (3.0f * k)), 9, (float) size * 0.06f);
             const auto core   = hotCore (shape, 0.15f);
 
             juce::Image out (juce::Image::ARGB, full, full, true, juce::SoftwareImageType());
-            juce::Graphics g (out);
-            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-            g.setOpacity (0.55f);                          // halo ancho, suave
-            g.drawImage (wide, out.getBounds().toFloat());
-            g.setOpacity (0.6f);                           // halo cercano a la línea
-            g.drawImage (narrow, out.getBounds().toFloat());
-            g.setOpacity (1.0f);
-            g.drawImageAt (core, 0, 0);
-            return out;
+            {
+                juce::Graphics g (out);
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.setOpacity (0.55f);                          // halo ancho, suave
+                g.drawImage (wide, out.getBounds().toFloat());
+                g.setOpacity (0.6f);                           // halo cercano a la línea
+                g.drawImage (narrow, out.getBounds().toFloat());
+                g.setOpacity (1.0f);
+                g.drawImageAt (core, 0, 0);
+            }
+            return shrinkTo (out, outPx, outPx);
         }
     }
 
@@ -207,15 +224,17 @@ namespace casq::icons
     inline void draw (juce::Graphics& g, juce::Rectangle<float> box, Icon icon)
     {
         const int size = juce::jmax (8, (int) std::round (juce::jmin (box.getWidth(), box.getHeight())));
-        static std::map<std::pair<int, int>, juce::Image> cache;
-        auto& img = cache[{ (int) icon, size }];
+        const float physScale = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        static std::map<std::tuple<int, int, int>, juce::Image> cache;
+        auto& img = cache[{ (int) icon, size, juce::roundToInt (physScale * 100.0f) }];
         if (! img.isValid())
-            img = detail::render (icon, size);
+            img = detail::render (icon, size, physScale);
 
         const float pad = (float) (size / 2);
         const auto dest = juce::Rectangle<float> ((float) size, (float) size).withCentre (box.getCentre()).expanded (pad);
         juce::Graphics::ScopedSaveState s (g);
         g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (img, dest);
+        g.setOpacity (1.0f);          // drawImage usa la transparencia del último color elegido: se fija en 100 %
+        g.drawImage (img, dest);      // la imagen ya tiene los píxeles exactos: se copia 1 a 1
     }
 }

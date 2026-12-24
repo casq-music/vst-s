@@ -153,6 +153,8 @@ namespace casq::style
             juce::DropShadow (colour.withAlpha (0.55f * amount), 16, { 0, 2 }).drawForPath (gi, p);
             juce::DropShadow (colour.withAlpha (0.35f * amount), 6, { 0, 1 }).drawForPath (gi, p);
         }
+        juce::Graphics::ScopedSaveState state (g);
+        g.setOpacity (1.0f);          // drawImage usa la transparencia del último color elegido: se fija en 100 %
         g.drawImageAt (img, juce::roundToInt (dest.getX()), juce::roundToInt (dest.getY()));
     }
 
