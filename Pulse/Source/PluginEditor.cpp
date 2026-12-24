@@ -8,11 +8,12 @@ using namespace pulse::ui;
 namespace
 {
     struct KnobDef { const char* id; const char* title; const char* unit; int decimals; };
-    constexpr KnobDef knobDefs[7] = {
-        { "tune",  "Tune",  "st", 1 },
-        { "decay", "Decay", "ms", 0 },
-        { "tone",  "Tone",  "%",  0 },
-        { "snap",  "Snap",  "%",  0 },
+    constexpr KnobDef knobDefs[8] = {
+        { "tune",   "Tune",   "st", 1 },
+        { "attack", "Attack", "ms", 1 },
+        { "decay",  "Decay",  "ms", 0 },
+        { "tone",   "Tone",   "%",  0 },
+        { "snap",   "Snap",   "%",  0 },
         { "drive", "Drive", "%",  0 },
         { "level", "Level", "dB", 1 },
         { "pan",   "Pan",   "",   0 },
@@ -168,7 +169,7 @@ void PulseEditor::layoutVoiceKnobs()
     auto inner = knobPanel.reduced (14);
     inner.removeFromTop (30);
 
-    // Fila 1: Tune, Decay, Tone, Snap (grandes)   Fila 2: Drive, Level, Pan
+    // Fila 1: Tune, Attack, Decay, Tone (grandes)   Fila 2: Snap, Drive, Level, Pan
     auto row1 = inner.removeFromTop (inner.getHeight() * 55 / 100);
     auto row2 = inner;
 
@@ -177,7 +178,6 @@ void PulseEditor::layoutVoiceKnobs()
         voiceKnobs[(size_t) i]->setBounds (row1.removeFromLeft (w1).reduced (4, 0));
 
     const int w2 = row2.getWidth() / 4;
-    row2.removeFromLeft (w2 / 2);
-    for (int i = 4; i < 7; ++i)
+    for (int i = 4; i < 8; ++i)
         voiceKnobs[(size_t) i]->setBounds (row2.removeFromLeft (w2).reduced (10, 0));
 }

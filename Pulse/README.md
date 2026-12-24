@@ -28,6 +28,8 @@ El Closed Hat corta al Open Hat, como en una batería real.
   Kick, toms, snare y perc: cambia el cuerpo. Hats: cambia los osciladores metálicos. Clap: le agrega un tono
 
 - **Tune**: afinación en semitonos (±24)
+- **Attack**: cuánto demora en subir el golpe (0 = seco; hasta 250 ms para golpes suaves o "en reversa").
+  La caída empieza cuando termina el ataque
 - **Decay**: cuánto dura el golpe (10 ms a 4 s)
 - **Tone**: el carácter. Kick: cuánto barre el tono al inicio (el "punch"). Snare: cuerpo vs. ruido.
   Clap, hats y perc: brillo. Toms: barrido de tono

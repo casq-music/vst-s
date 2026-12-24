@@ -15,6 +15,7 @@ PulseProcessor::PulseProcessor()
     {
         auto& vp = voicePtrs[(size_t) v];
         vp.tune  = apvts.getRawParameterValue (paramId (v, "tune"));
+        vp.attack = apvts.getRawParameterValue (paramId (v, "attack"));
         vp.decay = apvts.getRawParameterValue (paramId (v, "decay"));
         vp.tone  = apvts.getRawParameterValue (paramId (v, "tone"));
         vp.snap  = apvts.getRawParameterValue (paramId (v, "snap"));
@@ -48,6 +49,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout PulseProcessor::createParame
             juce::ParameterID { paramId (v, "tune"), 1 }, name + " Tune",
             juce::NormalisableRange<float> (-24.0f, 24.0f, 0.01f), d.tune,
             juce::AudioParameterFloatAttributes().withLabel ("st")));
+
+        juce::NormalisableRange<float> attackRange (0.0f, 250.0f, 0.1f);
+        attackRange.setSkewForCentre (25.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { paramId (v, "attack"), 1 }, name + " Attack", attackRange, d.attackMs,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
         juce::NormalisableRange<float> decayRange (10.0f, 4000.0f, 1.0f);
         decayRange.setSkewForCentre (300.0f);
@@ -205,6 +212,7 @@ pulse::VoiceParams PulseProcessor::readVoiceParams (int v) const
     const auto& vp = voicePtrs[(size_t) v];
     VoiceParams p;
     p.tune    = vp.tune->load();
+    p.attackMs = vp.attack->load();
     p.decayMs = vp.decay->load();
     p.tone    = vp.tone->load() * 0.01f;
     p.snap    = vp.snap->load() * 0.01f;

@@ -170,7 +170,27 @@ int main()
         check (after < 1.0e-3 && e.isActive (kick), "silencio 30 ms despues del mute (la voz sigue activa)", after);
     }
 
-    std::printf ("\n10) Mapa MIDI\n");
+    std::printf ("\n10) Attack: sube suave y despues llega al volumen normal\n");
+    {
+        auto p = defaultParams (kick); p.snap = 0.0f; p.drive = 0.0f; p.decayMs = 600;
+        auto dry = renderHit (kick, p, 1.0);
+        p.attackMs = 40;
+        auto soft = renderHit (kick, p, 1.0);
+        const double early = peakOf (soft, 0, 0.004) / peakOf (dry, 0, 0.004);
+        const double full = peakOf (soft) / peakOf (dry);
+        check (early < 0.2, "primeros 4 ms con attack 40 ms (relativo a seco)", early);
+        check (full > 0.85 && full < 1.4, "pico total con attack (relativo a seco)", full);
+        bool okAll = true;
+        for (int v = 0; v < numVoices; ++v)
+        {
+            auto q = defaultParams (v); q.attackMs = 250;
+            auto x = renderHit (v, q, 1.5);
+            okAll = okAll && allFinite (x) && peakOf (x) > 0.01;
+        }
+        check (okAll, "todas las voces suenan con attack maximo", 1);
+    }
+
+    std::printf ("\n11) Mapa MIDI\n");
     check (voiceForNote (36) == kick && voiceForNote (38) == snare && voiceForNote (42) == closedHat && voiceForNote (60) == -1, "notas GM", 1);
 
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");

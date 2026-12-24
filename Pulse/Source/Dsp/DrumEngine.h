@@ -5,8 +5,9 @@
 // 8 voces, todas sintetizadas (no usa samples):
 //   Kick, Snare, Clap, Closed Hat, Open Hat, Low Tom, High Tom, Perc
 //
-// Cada voz tiene los mismos 7 controles (su efecto cambia un poco segun la voz):
+// Cada voz tiene los mismos 8 controles (su efecto cambia un poco segun la voz):
 //   Tune   semitonos (-24..+24) sobre la afinacion base de la voz
+//   Attack ms de subida al inicio (0 = golpe seco); la caida empieza cuando termina
 //   Decay  ms hasta -60 dB
 //   Tone   0..1  (kick: barrido de tono / snare: cuerpo vs ruido / clap y hats: brillo /
 //                 toms: barrido / perc: brillo)
@@ -15,7 +16,7 @@
 //   Level  dB
 //   Pan    -1..+1
 //
-// Tune, Decay, Tone, Snap y Drive se leen al momento del golpe; Level y Pan se aplican siempre.
+// Tune, Attack, Decay, Tone, Snap y Drive se leen al momento del golpe; Level y Pan se aplican siempre.
 
 #include <algorithm>
 #include <array>
@@ -86,12 +87,12 @@ inline int voiceForNote (int note)
 
 struct VoiceParams
 {
-    float tune = 0.0f, decayMs = 300.0f, tone = 0.5f, snap = 0.3f, drive = 0.0f, levelDb = 0.0f, pan = 0.0f;
+    float tune = 0.0f, attackMs = 0.0f, decayMs = 300.0f, tone = 0.5f, snap = 0.3f, drive = 0.0f, levelDb = 0.0f, pan = 0.0f;
     int wave = 0;
 
     bool operator== (const VoiceParams& o) const
     {
-        return tune == o.tune && decayMs == o.decayMs && tone == o.tone && snap == o.snap
+        return tune == o.tune && attackMs == o.attackMs && decayMs == o.decayMs && tone == o.tone && snap == o.snap
             && drive == o.drive && levelDb == o.levelDb && pan == o.pan && wave == o.wave;
     }
     bool operator!= (const VoiceParams& o) const { return ! (*this == o); }
@@ -253,6 +254,7 @@ public:
         s.sweepEnv = 0.0f;
         s.chokeGain = 1.0f;
         s.ampCoef = detail::decayCoef (fs, std::max (5.0f, p.decayMs));
+        s.attackLen = std::max (0.0, (double) p.attackMs * 0.001 * fs);
         s.phase1 = s.phase2 = s.mod1 = s.mod2 = 0.0;
         for (auto& ph : s.metal) ph = 0.0;
         for (auto& ph : s.metalMod) ph = 0.0;
@@ -405,6 +407,7 @@ private:
         float vel = 1, amp = 0, ampCoef = 0, amp2 = 0, amp2Coef = 0;
         float sweepEnv = 0, sweepCoef = 0, clickEnv = 0, clickCoef = 0;
         float burstGap = 1, burstCoef = 0, chokeGain = 1.0f;
+        double attackLen = 0;
         float carry = 0, last = 0, meter = 0;
         float audible = 1.0f, audibleTarget = 1.0f;
         VoiceParams p;
@@ -418,6 +421,7 @@ private:
         float lp, bp, hp, y = 0.0f;
         const auto& p = s.p;
         const int w = p.wave;
+        const bool inAttack = s.t < s.attackLen;      // durante el ataque el volumen sube y la caida espera
 
         const float noiseGain = (v == kick || v == lowTom || v == highTom) ? 6.6f : 2.2f;
         auto tonedNoise = [&s, noiseGain] () noexcept
@@ -440,7 +444,7 @@ private:
                 const float click = (hp * 0.6f + bp * 0.8f) * s.clickEnv * p.snap * 1.6f;
                 s.clickEnv *= s.clickCoef;
                 y = body + click;
-                s.amp *= s.ampCoef;
+                if (! inAttack) s.amp *= s.ampCoef;
                 break;
             }
 
@@ -455,7 +459,7 @@ private:
                 const float nzb = w == noiseWave ? tonedNoise() : 0.0f;
                 const float body = (osc (w, s.phase1, f / fs, s.mod1, nzb) * 0.65f
                                     + osc (w, s.phase2, f * 1.62 / fs, s.mod2, nzb) * 0.35f) * s.amp2;
-                s.amp2 *= s.amp2Coef;
+                if (! inAttack) s.amp2 *= s.amp2Coef;
 
                 s.f1.process (s.noise.next(), lp, bp, hp);
                 float n2l, n2b, n2h; s.f2.process (hp, n2l, n2b, n2h);
@@ -464,7 +468,7 @@ private:
                 s.clickEnv *= s.clickCoef;
 
                 y = body * (1.0f - 0.6f * p.tone) + noise * (0.45f + 0.9f * p.tone) + click;
-                s.amp *= s.ampCoef;
+                if (! inAttack) s.amp *= s.ampCoef;
                 break;
             }
 
@@ -483,7 +487,7 @@ private:
                 {
                     if (s.amp == 0.0f) s.amp = 0.55f;
                     env = std::max (env, s.amp);
-                    s.amp *= s.ampCoef;
+                    if (! inAttack) s.amp *= s.ampCoef;
                 }
                 const float nz = s.noise.next();
                 s.f1.process (nz, lp, bp, hp);
@@ -526,7 +530,7 @@ private:
                 const float click = s.clickEnv * p.snap * 0.8f;
                 s.clickEnv *= s.clickCoef;
                 y = h2h * (s.amp + click) * 2.2f;
-                s.amp *= s.ampCoef;
+                if (! inAttack) s.amp *= s.ampCoef;
                 break;
             }
 
@@ -542,7 +546,7 @@ private:
                 const float click = bp * s.clickEnv * p.snap * 1.2f;
                 s.clickEnv *= s.clickCoef;
                 y = body + click;
-                s.amp *= s.ampCoef;
+                if (! inAttack) s.amp *= s.ampCoef;
                 break;
             }
 
@@ -563,16 +567,19 @@ private:
                 }
                 s.f1.process (sq, lp, bp, hp);
                 const float env = s.amp * 0.6f + s.amp2 * 0.4f;
-                s.amp2 *= s.amp2Coef;
+                if (! inAttack) s.amp2 *= s.amp2Coef;
                 const float click = s.clickEnv * p.snap * 0.5f;
                 s.clickEnv *= s.clickCoef;
                 y = bp * 1.3f * (env + click);
-                s.amp *= s.ampCoef;
+                if (! inAttack) s.amp *= s.ampCoef;
                 break;
             }
 
             default: break;
         }
+
+        if (inAttack)
+            y *= (float) (s.t / s.attackLen);
 
         s.t += 1.0;
         y = driveShape (y, p.drive) * (0.25f + 0.75f * s.vel);

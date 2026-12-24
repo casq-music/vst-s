@@ -234,7 +234,7 @@ void HitView::setVoice (int v)
 void HitView::timerCallback()
 {
     const auto p = processor.readVoiceParams (voice);
-    const std::array<float, 8> now { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
+    const std::array<float, 9> now { p.tune, p.attackMs, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
     if (! haveShape || now != lastParams)
         recompute();
 }
@@ -242,7 +242,7 @@ void HitView::timerCallback()
 void HitView::recompute()
 {
     auto p = processor.readVoiceParams (voice);
-    lastParams = { p.tune, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
+    lastParams = { p.tune, p.attackMs, p.decayMs, p.tone, p.snap, p.drive, p.levelDb, p.pan, (float) p.wave };
     haveShape = true;
 
     // Se dibuja siempre a volumen y paneo neutros: lo que importa es la forma
@@ -250,7 +250,7 @@ void HitView::recompute()
     p.pan = 0.0f;
 
     constexpr double fs = 24000.0;
-    lengthSeconds = juce::jlimit (0.15f, 4.0f, p.decayMs * 0.0012f + 0.05f);
+    lengthSeconds = juce::jlimit (0.15f, 4.0f, (p.attackMs + p.decayMs * 1.2f) * 0.001f + 0.05f);
     const int total = (int) (lengthSeconds * fs);
 
     pulse::DrumEngine e;

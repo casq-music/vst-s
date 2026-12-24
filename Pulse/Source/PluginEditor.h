@@ -35,7 +35,7 @@ private:
     pulse::ui::HitView hitView;
 
     // Controles de la voz elegida (se recrean al cambiar de voz)
-    std::array<std::unique_ptr<pulse::ui::LabelledKnob>, 7> voiceKnobs;
+    std::array<std::unique_ptr<pulse::ui::LabelledKnob>, 8> voiceKnobs;
     juce::ComboBox waveBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> waveAttachment;
 

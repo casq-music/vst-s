@@ -57,7 +57,7 @@ private:
     bool haveShape = false;
     float lengthSeconds = 1.0f;
     std::vector<float> highs, lows;     // máximo y mínimo por columna (-1..1)
-    std::array<float, 8> lastParams {};
+    std::array<float, 9> lastParams {};
 };
 
 } // namespace pulse::ui

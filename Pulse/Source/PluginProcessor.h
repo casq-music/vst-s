@@ -59,7 +59,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static std::vector<casq::FactoryPreset> makeFactoryPresets();
 
-    struct VoicePtrs { std::atomic<float>* tune; std::atomic<float>* decay; std::atomic<float>* tone; std::atomic<float>* snap;
+    struct VoicePtrs { std::atomic<float>* tune; std::atomic<float>* attack; std::atomic<float>* decay; std::atomic<float>* tone; std::atomic<float>* snap;
                        std::atomic<float>* drive; std::atomic<float>* level; std::atomic<float>* pan;
                        std::atomic<float>* wave; std::atomic<float>* mute; std::atomic<float>* solo; };
     std::array<VoicePtrs, pulse::numVoices> voicePtrs {};
