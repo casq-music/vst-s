@@ -3,6 +3,8 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Dsp/SampleDoctor.h"
+
 #include <array>
 #include <atomic>
 #include <memory>
@@ -65,8 +67,14 @@ public:
     bool isInputArriving() const;
     bool takeFinishedRecording();                       // true si hay una grabación lista para cargar
     void loadRecording (mirror::SourceType type);
-    juce::String getAudioWildcard() const { return formats.getWildcardForAllFormats(); }
+    juce::String getAudioWildcard() const { return formats.getWildcardForAllFormats() + ";*.aifc"; }
     bool canLoad (const juce::String& path) const;
+
+    // Solucionador de problemas de samples: revisa el archivo y explica qué tiene (y si se puede abrir)
+    mirror::doctor::Report checkFile (const juce::File& file, mirror::doctor::Decoded* decoded = nullptr) const;
+    // Guarda una copia arreglada en WAV 24-bit junto al original ("<nombre> fixed.wav")
+    bool saveFixedCopy (const juce::File& file, juce::File& saved, juce::String& error);
+    bool wasLastLoadFixed() const noexcept { return fixedByDoctor; }
 
     std::shared_ptr<const mirror::Model> getDisplayModel() const { return displayModel; }
     int getModelVersion() const noexcept { return modelVersion.load(); }
@@ -117,6 +125,8 @@ private:
     juce::uint32 settingsChangedAt = 0;
     bool defaultsAfterAnalysis = false;         // tipo "Auto": aplicar ajustes cuando se sepa el tipo
     juce::String status;
+    std::string lastReport;
+    bool fixedByDoctor = false;
 
     // ---- Análisis en segundo plano
     juce::ThreadPool pool { 1 };

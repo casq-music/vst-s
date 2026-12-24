@@ -454,7 +454,103 @@ int MirrorProcessor::getPlayheads (float* out, int maxCount) const noexcept
 //==============================================================================
 bool MirrorProcessor::canLoad (const juce::String& path) const
 {
-    return formats.findFormatForFileExtension (juce::File (path).getFileExtension()) != nullptr;
+    const auto ext = juce::File (path).getFileExtension().toLowerCase();
+    return ext == ".aifc" || formats.findFormatForFileExtension (ext) != nullptr;
+}
+
+//==============================================================================
+// Sample Doctor: revisa archivos que el lector normal no abre, explica por qué y los lee igual si puede
+namespace
+{
+    bool readBytes (const juce::File& file, std::vector<uint8_t>& bytes)
+    {
+        constexpr juce::int64 kMaxBytes = 400 * 1024 * 1024;
+        juce::FileInputStream in (file);
+        if (! in.openedOk())
+            return false;
+        const auto size = juce::jmin (in.getTotalLength(), kMaxBytes);
+        bytes.resize ((size_t) size);
+        return size == 0 || in.read (bytes.data(), (int) size) == (int) size;
+    }
+}
+
+mirror::doctor::Report MirrorProcessor::checkFile (const juce::File& file, mirror::doctor::Decoded* decoded) const
+{
+    std::vector<uint8_t> bytes;
+    if (! readBytes (file, bytes))
+    {
+        mirror::doctor::Report r;
+        r.problems.push_back ("The file can't be opened (it may be in use by another program, or you don't have permission).");
+        r.advice = "Close other programs that use it, or copy it to another folder and try again.";
+        return r;
+    }
+    auto r = mirror::doctor::examine (bytes, decoded, mirror::kMaxSeconds);
+
+    // ¿Lo abre el lector normal?
+    std::unique_ptr<juce::AudioFormatReader> reader (const_cast<juce::AudioFormatManager&> (formats).createReaderFor (file));
+    const bool normalOk = reader != nullptr && reader->lengthInSamples > 0;
+    if (normalOk && r.problems.empty())
+        r.advice = "This file looks fine: Mirror can load it.";
+    else if (normalOk)
+        r.advice = r.advice.empty() ? "Mirror can load it, but the problems above may affect how it sounds." : r.advice;
+    else if (r.decodable)
+        r.advice = "The normal reader can't open it, but the troubleshooter can: Mirror will load it this way. "
+                   "You can also save a fixed WAV copy.";
+    return r;
+}
+
+bool MirrorProcessor::saveFixedCopy (const juce::File& file, juce::File& saved, juce::String& error)
+{
+    std::vector<float> mono;
+    double rate = 44100.0;
+    juce::AudioBuffer<float> buffer;
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader != nullptr && reader->lengthInSamples > 0)
+    {
+        rate = reader->sampleRate;
+        buffer.setSize ((int) juce::jmax (1u, reader->numChannels), (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (600.0 * rate)));
+        reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+    }
+    else
+    {
+        mirror::doctor::Decoded d;
+        std::vector<uint8_t> bytes;
+        if (! readBytes (file, bytes))
+        {
+            error = "Can't open " + file.getFileName();
+            return false;
+        }
+        const auto r = mirror::doctor::examine (bytes, &d, 600.0);
+        if (! r.decodable)
+        {
+            error = "The troubleshooter can't read this file either.\n\n" + juce::String (r.text());
+            return false;
+        }
+        rate = d.sampleRate;
+        buffer.setSize ((int) d.channels.size(), d.numFrames());
+        for (int c = 0; c < buffer.getNumChannels(); ++c)
+            buffer.copyFrom (c, 0, d.channels[(size_t) c].data(), d.numFrames());
+    }
+
+    saved = file.getParentDirectory().getNonexistentChildFile (file.getFileNameWithoutExtension() + " fixed", ".wav", false);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> out (saved.createOutputStream());
+    if (out == nullptr)
+    {
+        error = "Can't write in " + file.getParentDirectory().getFullPathName();
+        return false;
+    }
+    const int sr = juce::jlimit (8000, 384000, (int) std::lround (rate));
+    std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (out.get(), sr, (unsigned int) buffer.getNumChannels(), 24, {}, 0));
+    if (writer == nullptr)
+    {
+        error = "Can't create the WAV file";
+        return false;
+    }
+    out.release();
+    writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+    return true;
 }
 
 bool MirrorProcessor::readAudioFile (const juce::File& file, std::vector<float>& audio, double& rate, juce::String& error)
@@ -466,10 +562,25 @@ bool MirrorProcessor::readAudioFile (const juce::File& file, std::vector<float>&
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
     {
-        error = "Can't read " + file.getFileName();
-        return false;
+        // El lector normal no pudo: lo intenta el Sample Doctor (más tolerante)
+        mirror::doctor::Decoded d;
+        const auto report = checkFile (file, &d);
+        lastReport = report.text();
+        if (! report.decodable || d.numFrames() == 0)
+        {
+            error = "Mirror can't read " + file.getFileName() + "\n\n" + juce::String (report.text());
+            return false;
+        }
+        rate = d.sampleRate;
+        const int frames = d.numFrames();
+        audio.assign ((size_t) frames, 0.0f);
+        for (const auto& ch : d.channels)
+            for (int i = 0; i < frames; ++i)
+                audio[(size_t) i] += ch[(size_t) i] / (float) d.channels.size();
+        fixedByDoctor = true;
+        return true;
     }
 
     rate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
@@ -558,6 +669,7 @@ void MirrorProcessor::applyTypeDefaults (mirror::SourceType type)
 
 bool MirrorProcessor::loadFile (const juce::File& file, mirror::SourceType type, juce::String& error)
 {
+    fixedByDoctor = false;
     std::vector<float> audio;
     double rate = 44100.0;
     if (! readAudioFile (file, audio, rate, error))
@@ -566,6 +678,8 @@ bool MirrorProcessor::loadFile (const juce::File& file, mirror::SourceType type,
         return false;
     }
     loadAudio (std::move (audio), rate, file.getFullPathName(), type);
+    if (fixedByDoctor)
+        status = "Loaded with the sample troubleshooter (the normal reader couldn't open it)";
     return true;
 }
 

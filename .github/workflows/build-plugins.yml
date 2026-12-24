@@ -173,6 +173,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/dsp_test.cpp Source/Dsp/*.cpp -o dsp_test
           ./dsp_test
+          g++ -std=c++17 -O2 -Wall -Wextra -ISource tests/doctor_test.cpp -o doctor_test
+          ./doctor_test
 
   # Prueba del motor de MixPal (sin JUCE): loudness EBU, analizador, reconocimiento de instrumentos,
   # recomendaciones, compresor, sidechain por frecuencia, limitador, choques, estilos y referencias.

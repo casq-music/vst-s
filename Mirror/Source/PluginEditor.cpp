@@ -81,6 +81,12 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
                           "and stops when you press again (max 30 s).");
     addAndMakeVisible (recButton);
 
+    checkButton.setColour (juce::TextButton::buttonColourId, violet.withAlpha (0.14f));
+    checkButton.setColour (juce::TextButton::textColourOffId, text);
+    checkButton.setTooltip ("Sample troubleshooter: tells you what's inside a file, why it doesn't load, and fixes it if it can.");
+    checkButton.onClick = [this] { chooseFileToCheck(); };
+    addAndMakeVisible (checkButton);
+
     sourceView.onLoadClicked = [this] { chooseFile(); };
     sourceView.onFileDropped = [this] (const juce::File& f) { askTypeAndLoad (f); };
 
@@ -161,8 +167,61 @@ void MirrorEditor::askTypeAndLoad (const juce::File& file)
             return;
         juce::String error;
         if (! safe->audioProcessor.loadFile (file, type, error))
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Mirror", error);
+            safe->showSampleReport (file, true);      // explica por qué no se pudo y qué hacer
     });
+}
+
+void MirrorEditor::chooseFileToCheck()
+{
+    checkChooser = std::make_unique<juce::FileChooser> ("Check a sample (troubleshooter)",
+                                                        juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*");
+    checkChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                               [safe = juce::Component::SafePointer<MirrorEditor> (this)] (const juce::FileChooser& fc)
+                               {
+                                   if (safe != nullptr && fc.getResult().existsAsFile())
+                                       safe->showSampleReport (fc.getResult(), false);
+                               });
+}
+
+// Ventana del solucionador: qué tiene el archivo, qué problemas encontró y qué se puede hacer
+void MirrorEditor::showSampleReport (const juce::File& file, bool afterFailedLoad)
+{
+    const auto report = audioProcessor.checkFile (file);
+    const bool canOpen = report.decodable || (! afterFailedLoad && report.problems.empty());
+
+    auto* window = new juce::AlertWindow ("Sample troubleshooter",
+                                          (afterFailedLoad ? "Mirror couldn't load \"" : "\"") + file.getFileName() + "\"\n\n"
+                                              + juce::String (report.text()),
+                                          afterFailedLoad ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::InfoIcon,
+                                          this);
+    if (canOpen && ! afterFailedLoad)
+        window->addButton ("Load it", 1);
+    if (report.decodable)
+        window->addButton ("Save fixed WAV", 2);
+    window->addButton ("Close", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    window->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<MirrorEditor> (this), file] (int result)
+        {
+            if (safe == nullptr)
+                return;
+            if (result == 1)
+                safe->askTypeAndLoad (file);
+            else if (result == 2)
+            {
+                juce::File saved;
+                juce::String error;
+                if (safe->audioProcessor.saveFixedCopy (file, saved, error))
+                {
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Sample troubleshooter",
+                                                            "Saved a fixed copy:\n" + saved.getFullPathName()
+                                                                + "\n\nIt's a normal 24-bit WAV, so it opens anywhere. Loading it now.");
+                    safe->askTypeAndLoad (saved);
+                }
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sample troubleshooter", error);
+            }
+        }), true);
 }
 
 void MirrorEditor::updateRecButton()
@@ -265,6 +324,8 @@ void MirrorEditor::resized()
         loadButton.setBounds (bar.removeFromLeft (130));
         bar.removeFromLeft (8);
         recButton.setBounds (bar.removeFromLeft (110));
+        bar.removeFromLeft (8);
+        checkButton.setBounds (bar.removeFromLeft (110));
 
         auto place = [&bar] (juce::Rectangle<int>& caption, juce::ComboBox& box, int captionW, int boxW)
         {

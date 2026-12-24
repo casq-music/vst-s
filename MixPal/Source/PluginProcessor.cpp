@@ -124,6 +124,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout MixPalProcessor::createParam
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "ceiling", 1 }, "Ceiling", PRange (-6.0f, 0.0f, 0.1f), -1.0f,
                                                         AudioParameterFloatAttributes().withStringFromValueFunction (db)));
 
+    // Generales de todo el plugin (como en Apex): entrada, mezcla original/procesado y salida.
+    // No los toca ninguna sugerencia.
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "inTrim", 1 }, "In", PRange (-24.0f, 24.0f, 0.1f), 0.0f,
+                                                        AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "dryWet", 1 }, "Dry/Wet", PRange (0.0f, 100.0f, 0.1f), 100.0f,
+                                                        AudioParameterFloatAttributes().withStringFromValueFunction (percent)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "outTrim", 1 }, "Out", PRange (-24.0f, 24.0f, 0.1f), 0.0f,
+                                                        AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+
     return { p.begin(), p.end() };
 }
 
@@ -141,6 +150,9 @@ MixPalProcessor::MixPalProcessor()
     genreParam      = apvts.getRawParameterValue ("genre");
     styleParam      = apvts.getRawParameterValue ("style");
     activeParam     = apvts.getRawParameterValue ("active");
+    inTrimParam     = apvts.getRawParameterValue ("inTrim");
+    dryWetParam     = apvts.getRawParameterValue ("dryWet");
+    outTrimParam    = apvts.getRawParameterValue ("outTrim");
     compareParam    = apvts.getRawParameterValue ("compare");
 
     for (auto& d : dispIn) d.store (-120.0f);
@@ -180,6 +192,15 @@ void MixPalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     keyBands.prepare (sampleRate);
     collector.prepare (sampleRate, SpectrumAnalyzer::kBins);
     dryCopy.setSize (2, juce::jmax (1, samplesPerBlock));
+    inTrimGain.reset (sampleRate, 0.05);
+    outTrimGain.reset (sampleRate, 0.05);
+    wetAmount.reset (sampleRate, 0.05);
+    inTrimGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (inTrimParam->load()));
+    outTrimGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outTrimParam->load()));
+    wetAmount.setCurrentAndTargetValue (dryWetParam->load() * 0.01f);
+    dryDelayL.assign ((size_t) chain.getLatencySamples() + 1, 0.0f);
+    dryDelayR.assign ((size_t) chain.getLatencySamples() + 1, 0.0f);
+    dryDelayPos = 0;
     lastLatency = -1;
     updateLatency();
 }
@@ -247,6 +268,46 @@ void MixPalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             if (auto bpm = pos->getBpm())
                 gBpm.store (*bpm);
 
+    // ---- IN (antes de todo, igual que en Apex: lo que se analiza ya viene con este nivel)
+    inTrimGain.setTargetValue (juce::Decibels::decibelsToGain (inTrimParam->load()));
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = inTrimGain.getNextValue();
+        left[i] *= g;
+        if (right != left) right[i] *= g;
+    }
+
+    // Copia de la señal original para DRY/WET (se retrasa igual que el proceso, para que no haya filtrado)
+    if (dryCopy.getNumSamples() < n)
+        dryCopy.setSize (2, n, false, false, true);
+    {
+        const int delay = hub ? chain.getLatencySamples() : 0;
+        const int ringSize = (int) dryDelayL.size();
+        float* dl = dryCopy.getWritePointer (0);
+        float* dr = dryCopy.getWritePointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            const float inL = left[i], inR = right[i];
+            if (delay > 0 && ringSize > delay)
+            {
+                const int readPos = (dryDelayPos - delay + ringSize) % ringSize;
+                dl[i] = dryDelayL[(size_t) readPos];
+                dr[i] = dryDelayR[(size_t) readPos];
+            }
+            else
+            {
+                dl[i] = inL;
+                dr[i] = inR;
+            }
+            if (ringSize > 0)
+            {
+                dryDelayL[(size_t) dryDelayPos] = inL;
+                dryDelayR[(size_t) dryDelayPos] = inR;
+                dryDelayPos = (dryDelayPos + 1) % ringSize;
+            }
+        }
+    }
+
     // ---- Entrada: analizador, loudness y lo que escucha el asistente
     if (inAnalyzer.push (left, right, n))
     {
@@ -305,6 +366,20 @@ void MixPalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             u.keyRefDb = src->keyRef[(size_t) kb].load (std::memory_order_relaxed);
         }
         chain.process (left, right, n, unmask);
+    }
+
+    // ---- DRY/WET y OUT
+    wetAmount.setTargetValue (juce::jlimit (0.0f, 1.0f, dryWetParam->load() * 0.01f));
+    outTrimGain.setTargetValue (juce::Decibels::decibelsToGain (outTrimParam->load()));
+    {
+        const float* dl = dryCopy.getReadPointer (0);
+        const float* dr = dryCopy.getReadPointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            const float w = wetAmount.getNextValue(), g = outTrimGain.getNextValue();
+            left[i] = (left[i] * w + dl[i] * (1.0f - w)) * g;
+            if (right != left) right[i] = (right[i] * w + dr[i] * (1.0f - w)) * g;
+        }
     }
 
     // ---- Salida: analizador, loudness, envolventes para las otras pistas
@@ -470,11 +545,10 @@ void MixPalProcessor::finishListening()
     for (auto& n : sug.notes)
         notes.push_back (n);
 
-    // Igualar el nivel del PREVIEW con el original (para comparar sin engañarse por el volumen)
+    // Con PROCESS encendido MixPal ya no cambia nada solo: el nivel del PREVIEW no se iguala
+    // automáticamente (ajústalo con GAIN si hace falta)
     trimDb.store (0.0f);
-    matchIn = matchOut = 0.0;
-    matchSeconds.store (0.0f);
-    matching.store (true);
+    matching.store (false);
 }
 
 std::vector<std::string> MixPalProcessor::getHubAdvice() const
@@ -869,7 +943,7 @@ void MixPalProcessor::buildRecommendations (bool applyMaster)
             report.masterNotes.push_back (n);
         setParam ("active", 1.0f);
 
-        loudnessMatching = true;
+        loudnessMatching = false;     // con PROCESS encendido no se reajusta el limitador solo
         loudnessMatchStart = juce::Time::getMillisecondCounterHiRes();
         lastLoudnessFix = loudnessMatchStart;
         outBlockCount.store (0);
@@ -953,7 +1027,8 @@ void MixPalProcessor::timerCallback()
         trackManualStyleChanges();
 
         // Si cambias el estilo o la referencia, las recomendaciones se adaptan solas
-        if (analysisAvailable && ! mixAnalysing && currentTargetKey() != recommendationKey)
+        // (con PROCESS encendido no se toca nada: se adaptan cuando lo apagas)
+        if (analysisAvailable && ! mixAnalysing && ! isLocked() && currentTargetKey() != recommendationKey)
             buildRecommendations (true);
 
         if (mixAnalysing)
@@ -1018,7 +1093,7 @@ void MixPalProcessor::timerCallback()
         }
 
         // ¿Llegaron consejos nuevos del HUB?
-        if (slot != nullptr && slot->adviceVersion.load() != seenAdviceVersion)
+        if (slot != nullptr && ! isLocked() && slot->adviceVersion.load() != seenAdviceVersion)
         {
             seenAdviceVersion = slot->adviceVersion.load();
             std::array<Slot::UnmaskRequest, 2> req;

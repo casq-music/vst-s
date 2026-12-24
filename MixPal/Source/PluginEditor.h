@@ -57,6 +57,7 @@ private:
     mixpal::ui::TrackTable trackTable;
     mixpal::ui::TextPanel mixAdvice { "MIX ADVICE" }, masterPanel { "MASTER (PROCESSED HERE)" };
     mixpal::ui::LabelledKnob monoKnob, widthKnob, driveKnob, ceilingKnob;
+    mixpal::ui::LabelledKnob inKnob, dryWetKnob, outKnob;     // generales de todo el plugin (como en Apex)
     juce::ToggleButton monoButton { "MONO BASS" }, limButton { "LIMITER" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> monoAttachment, limAttachment;
 

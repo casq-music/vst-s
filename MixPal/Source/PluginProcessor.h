@@ -72,6 +72,9 @@ public:
     float getIntegratedLufs() const noexcept { return outIntegrated.load(); }
 
     // ---- Modo TRACK
+    // Con PROCESS (PREVIEW) encendido, MixPal ya está "entrenado": no cambia ningún ajuste por su cuenta
+    bool isLocked() const noexcept { return activeParam != nullptr && activeParam->load() > 0.5f; }
+
     void startListening();
     bool isListening() const noexcept { return collector.isActive(); }
     float listenProgress() const noexcept { return collector.progress(); }
@@ -170,6 +173,13 @@ private:
     std::atomic<float>* genreParam = nullptr;
     std::atomic<float>* styleParam = nullptr;
     std::atomic<float>* activeParam = nullptr;
+    std::atomic<float>* inTrimParam = nullptr;
+    std::atomic<float>* dryWetParam = nullptr;
+    std::atomic<float>* outTrimParam = nullptr;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain { 1.0f }, outTrimGain { 1.0f };
+    juce::SmoothedValue<float> wetAmount { 1.0f };
+    std::vector<float> dryDelayL, dryDelayR;
+    int dryDelayPos = 0;
     std::atomic<float>* compareParam = nullptr;
 
     double currentRate = 48000.0;

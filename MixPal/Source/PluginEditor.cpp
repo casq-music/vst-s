@@ -27,6 +27,9 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
       proc (p),
       graph (p),
       amountKnob  (p.apvts, "amount",  "Amount"),
+      inKnob      (p.apvts, "inTrim",  "In"),
+      dryWetKnob  (p.apvts, "dryWet",  "Dry/Wet"),
+      outKnob     (p.apvts, "outTrim", "Out"),
       thrKnob     (p.apvts, "thr",     "Threshold"),
       ratioKnob   (p.apvts, "ratio",   "Ratio"),
       attackKnob  (p.apvts, "attack",  "Attack"),
@@ -155,6 +158,9 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
 
     refreshStyleBox();
     setModeVisibility();
+    for (auto* k : { &inKnob, &dryWetKnob, &outKnob })
+        addAndMakeVisible (*k);
+
     setSize (kWidth, kHeight);
     startTimerHz (20);
 }
@@ -367,13 +373,17 @@ void MixPalEditor::paint (juce::Graphics& g)
 void MixPalEditor::resized()
 {
     auto area = getLocalBounds().reduced (18);
-    headerArea = area.removeFromTop (56);
+    headerArea = area.removeFromTop (62);
     {
         auto h = headerArea;
         auto modes = h.removeFromRight (190).withSizeKeepingCentre (190, 32);
         trackButton.setBounds (modes.removeFromLeft (95).reduced (2, 0));
         hubButton.setBounds (modes.reduced (2, 0));
-        statusArea = h.withTrimmedLeft (260).withTrimmedRight (20);
+        h.removeFromRight (14);
+        outKnob.setBounds (h.removeFromRight (66));
+        dryWetKnob.setBounds (h.removeFromRight (66));
+        inKnob.setBounds (h.removeFromRight (66));
+        statusArea = h.withTrimmedLeft (260).withTrimmedRight (16);
     }
     area.removeFromTop (6);
 

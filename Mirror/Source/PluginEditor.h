@@ -43,7 +43,10 @@ private:
     mirror::ui::LabelledKnob voicesKnob, unisonKnob, detuneKnob, widthKnob, glideKnob, velocityKnob;
     mirror::ui::LabelledKnob outKnob;
 
-    juce::TextButton loadButton { "LOAD SAMPLE" }, recButton { "REC" };
+    juce::TextButton loadButton { "LOAD SAMPLE" }, recButton { "REC" }, checkButton { "CHECK FILE" };
+    std::unique_ptr<juce::FileChooser> checkChooser;
+    void chooseFileToCheck();
+    void showSampleReport (const juce::File& file, bool afterFailedLoad);
     juce::ComboBox typeBox, qualityBox, rootBox, loopBox;
     juce::ToggleButton flatButton { "FLAT" }, keepButton { "KEEP FORMANTS" };
 
