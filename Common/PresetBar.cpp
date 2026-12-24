@@ -129,7 +129,8 @@ void PresetBar::showSaveMenu()
     menu.addSeparator();
     menu.addItem (4, "Open presets folder");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&saveButton),
+    menu.setLookAndFeel (&getLookAndFeel());   // mismo estilo que el plugin
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&saveButton).withParentComponent (getTopLevelComponent()),
         [this, current, isUser] (int result)
         {
             if (result == 1 && isUser)

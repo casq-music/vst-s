@@ -260,7 +260,8 @@ void MirrorEditor::askType (const juce::String& name, std::function<void (mirror
     menu.addItem (5, "Drums - kicks, snares, hits, one-shots");
     menu.addItem (6, "Texture - noise, ambience, risers, FX");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&loadButton).withMinimumWidth (300),
+    menu.setLookAndFeel (&getLookAndFeel());   // mismo estilo que el plugin
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&loadButton).withMinimumWidth (300).withParentComponent (this),
                         [onChosen] (int result)
                         {
                             if (result > 0)

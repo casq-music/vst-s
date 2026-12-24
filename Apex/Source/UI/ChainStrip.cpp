@@ -173,7 +173,8 @@ void ChainStrip::showAddMenu()
     }
 
     juce::Component::SafePointer<ChainStrip> safeThis (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safeThis] (int result)
+    menu.setLookAndFeel (&getLookAndFeel());   // mismo estilo que el plugin
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withParentComponent (getTopLevelComponent()), [safeThis] (int result)
     {
         if (safeThis == nullptr || result <= 0) return;
         auto chainNow = safeThis->processor.getChain();

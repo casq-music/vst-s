@@ -90,6 +90,7 @@ void SpiceLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, b
 void SpiceLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
                                 bool hover, bool down)
 {
+    casq::style::refreshHaloIfChanged (button, button.getToggleState());
     auto r = button.getLocalBounds().toFloat().reduced (1.0f, 2.0f);
     if (casq::style::isArrowButton (&button))
         r = r.withSizeKeepingCentre (r.getHeight(), r.getHeight());
@@ -120,6 +121,7 @@ void SpiceLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& butt
 void SpiceLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
                             bool highlighted, bool down)
 {
+    casq::style::refreshHaloIfChanged (button, button.getToggleState());
     const auto r = button.getLocalBounds().toFloat().reduced (3.0f, 2.0f);
     const bool on = button.getToggleState();
     const auto accent = casq::style::toggleAccent (button, cyan);

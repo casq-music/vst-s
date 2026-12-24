@@ -42,7 +42,13 @@ private:
     juce::ComboBox presetBox, phaseBox, channelsBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, rescanButton { "Rescan" }, folderButton { "Folder" };
     juce::ToggleButton bypassButton { "BYPASS" }, safeButton { "SAFE HIGHS" };
-    juce::TextButton audioButton { "Audio" };          // solo en la app
+    // Tuerca de configuración (solo en la app): cápsula redonda con el dibujo de una tuerca
+    struct GearButton : juce::TextButton
+    {
+        GearButton() { getProperties().set ("casqCircle", true); }
+        void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    };
+    GearButton audioButton;
 
     // Panel de configuración de audio (dentro de la ventana)
     struct SettingsOverlay : juce::Component

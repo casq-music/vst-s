@@ -170,7 +170,9 @@ void Module::showMenu()
     menu.addItem (2, "Move earlier", ! solo);
     menu.addItem (3, "Move later", ! solo);
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (menuButton)),
+    menu.setLookAndFeel (&getLookAndFeel());   // mismo estilo que el plugin
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (menuButton))
+                            .withParentComponent (getTopLevelComponent()),   // dentro de la ventana del plugin
                         [safe = juce::Component::SafePointer<Module> (this)] (int result)
                         {
                             if (safe == nullptr || result <= 0)

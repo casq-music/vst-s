@@ -250,11 +250,34 @@ namespace casq::style
         g.drawImageAt (img, juce::roundToInt (dest.getX()), juce::roundToInt (dest.getY()));
     }
 
+    // Botones redondos: las flechas < > y los que tienen la propiedad "casqCircle" (ej. la tuerca de Balance)
     inline bool isArrowButton (const juce::Component* c)
     {
+        if (c != nullptr && (bool) c->getProperties().getWithDefault ("casqCircle", false))
+            return true;
         if (auto* tb = dynamic_cast<const juce::TextButton*> (c))
             return tb->getButtonText() == "<" || tb->getButtonText() == ">";
         return false;
+    }
+
+    // El halo lo pinta el componente de atrás: si un botón se prende o apaga, hay que repintar también
+    // alrededor (si no, quedaba el brillo verde viejo debajo de un botón apagado)
+    inline void refreshHaloIfChanged (juce::Component& c, bool on)
+    {
+        auto& props = c.getProperties();
+        const bool known = props.contains ("casqHaloOn");
+        if (known && (bool) props["casqHaloOn"] == on)
+            return;
+        props.set ("casqHaloOn", on);
+        if (! known)
+            return;
+        juce::Component::SafePointer<juce::Component> safe (&c);
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr)
+                if (auto* top = safe->getTopLevelComponent())
+                    top->repaint (top->getLocalArea (safe.getComponent(), safe->getLocalBounds()).expanded (28));
+        });
     }
 
     // Color de acento de un botón on/off (si el botón tiene uno propio, ej. módulos de Vision)
@@ -282,8 +305,11 @@ namespace casq::style
                     const bool on = tg->getToggleState();
                     drawHalo (g, area.reduced (2.0f, 1.0f), false, on ? toggleAccent (*tg, toggleFallback) : violet, on ? 1.0f : 0.4f);
                 }
-                else if (dynamic_cast<juce::TextButton*> (c) != nullptr)
-                    drawHalo (g, area, isArrowButton (c), violet);
+                else if (auto* tb = dynamic_cast<juce::TextButton*> (c))
+                {
+                    const bool on = tb->getToggleState();
+                    drawHalo (g, area, isArrowButton (c), on ? toggleAccent (*tb, toggleFallback) : violet);
+                }
                 else if (c->getNumChildComponents() > 0 && ! c->isOpaque())
                     walk (*c);
             }

@@ -221,6 +221,31 @@ void BalanceEditor::paint (juce::Graphics& g)
     casq::style::drawHalos (g, *this);
 }
 
+void BalanceEditor::GearButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    getLookAndFeel().drawButtonBackground (g, *this, {}, highlighted, down);
+
+    // Tuerca: 8 dientes y un agujero al centro
+    auto b = getLocalBounds().toFloat().reduced (1.0f, 2.0f);
+    b = b.withSizeKeepingCentre (b.getHeight(), b.getHeight()).translated (0.0f, down ? 1.0f : 0.0f);
+    const auto c = b.getCentre();
+    const float rOut = b.getHeight() * 0.30f, rIn = rOut * 0.74f, hole = rOut * 0.36f;
+    juce::Path gear;
+    constexpr int teeth = 8;
+    for (int i = 0; i < teeth * 4; ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * ((float) i - 0.5f) / (float) (teeth * 4);
+        const float r = (i % 4 == 0 || i % 4 == 1) ? rOut : rIn;
+        const juce::Point<float> p (c.x + r * std::sin (a), c.y - r * std::cos (a));
+        if (i == 0) gear.startNewSubPath (p); else gear.lineTo (p);
+    }
+    gear.closeSubPath();
+    gear.addEllipse (c.x - hole, c.y - hole, hole * 2.0f, hole * 2.0f);
+    gear.setUsingNonZeroWinding (false);
+    g.setColour (juce::Colour (0xffe8ebf7).withAlpha (highlighted ? 1.0f : 0.8f));
+    g.fillPath (gear);
+}
+
 std::function<std::unique_ptr<juce::Component>()>& BalanceEditor::audioSettingsFactory()
 {
     static std::function<std::unique_ptr<juce::Component>()> factory;
@@ -293,7 +318,7 @@ void BalanceEditor::resized()
         row.removeFromRight (10);
         if (audioButton.isVisible())
         {
-            audioButton.setBounds (row.removeFromRight (66));
+            audioButton.setBounds (row.removeFromRight (34));
             row.removeFromRight (6);
         }
         folderButton.setBounds (row.removeFromRight (66));
