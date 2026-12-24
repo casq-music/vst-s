@@ -1,4 +1,5 @@
 #include "SourceView.h"
+#include "CasqStyle.h"
 #include "Theme.h"
 #include "PluginProcessor.h"
 
@@ -15,6 +16,7 @@ namespace
 
 SourceView::SourceView (MirrorProcessor& p) : proc (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     setRepaintsOnMouseActivity (false);
 }
 
@@ -204,6 +206,7 @@ void SourceView::rebuildImage()
 //==============================================================================
 void SourceView::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto bounds = getLocalBounds().toFloat();
 
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0e0f17), 0.0f, 0.0f, juce::Colour (0xff090a10), 0.0f, bounds.getBottom(), false));

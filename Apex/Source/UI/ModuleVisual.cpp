@@ -1,4 +1,5 @@
 #include "ModuleVisual.h"
+#include "CasqStyle.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 
@@ -21,6 +22,7 @@ namespace
 
 ModuleVisual::ModuleVisual (ApexProcessor& p) : processor (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     for (int i = 0; i < 160; ++i)
         freqs.push_back (kMinF * std::pow (kMaxF / kMinF, (double) i / 159.0));
     response.assign (freqs.size(), 0.0);
@@ -144,6 +146,7 @@ void ModuleVisual::timerCallback()
 
 void ModuleVisual::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff04050a), 0.0f, b.getY(),
                                              juce::Colour (0xff120b1e), 0.0f, b.getBottom(), false));

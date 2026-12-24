@@ -1,4 +1,5 @@
 #include "Analyzer.h"
+#include "CasqStyle.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 
@@ -15,6 +16,7 @@ namespace
 
 Analyzer::Analyzer (ApexProcessor& p) : processor (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     for (auto* c : { &in, &out }) c->display.fill (kBottomDb);
 
     powerButton.setToggleState (processor.isAnalyzerOn(), juce::dontSendNotification);
@@ -106,6 +108,7 @@ float Analyzer::dbToY (float db, juce::Rectangle<float> r) const
 
 void Analyzer::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff04050a), 0.0f, b.getY(),
                                              juce::Colour (0xff120b1e), 0.0f, b.getBottom(), false));

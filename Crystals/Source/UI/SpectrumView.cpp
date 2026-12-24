@@ -1,4 +1,5 @@
 #include "SpectrumView.h"
+#include "CasqStyle.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 
@@ -9,6 +10,7 @@ namespace crystals::ui
 
 SpectrumView::SpectrumView (const CrystalsProcessor& p) : processor (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     lowParam  = processor.apvts.getRawParameterValue ("low");
     highParam = processor.apvts.getRawParameterValue ("high");
     startTimerHz (30);
@@ -27,6 +29,7 @@ float SpectrumView::noteToX (float note, juce::Rectangle<float> area)
 
 void SpectrumView::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto b = getLocalBounds().toFloat();
 
     juce::Path shape;

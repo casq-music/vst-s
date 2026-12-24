@@ -1,4 +1,5 @@
 #include "CurveView.h"
+#include "CasqStyle.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 
@@ -14,6 +15,7 @@ namespace
 
 CurveView::CurveView (SpiceProcessor& p) : processor (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     driveParam  = processor.apvts.getRawParameterValue ("drive");
     outputParam = processor.apvts.getRawParameterValue ("output");
     mixParam    = processor.apvts.getRawParameterValue ("mix");
@@ -44,6 +46,7 @@ float CurveView::transfer (float x) const
 
 void CurveView::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto b = getLocalBounds().toFloat();
 
     juce::Path shape;

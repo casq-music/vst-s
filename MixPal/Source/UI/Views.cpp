@@ -27,6 +27,7 @@ namespace
 //==============================================================================
 EqGraph::EqGraph (MixPalProcessor& p) : proc (p)
 {
+    setOpaque (true);   // pinta todo su rectángulo: la ventana no se redibuja detrás en cada cuadro
     specIn.fill (-120.0f);
     specOut.fill (-120.0f);
 }
@@ -190,6 +191,7 @@ void EqGraph::mouseDoubleClick (const juce::MouseEvent& e)
 
 void EqGraph::paint (juce::Graphics& g)
 {
+    g.fillAll (casq::style::chassisColour);   // esquinas redondeadas con el color del chasis
     const auto bounds = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0e0f17), 0.0f, 0.0f, juce::Colour (0xff090a10), 0.0f, bounds.getBottom(), false));
     g.fillRoundedRectangle (bounds, 16.0f);

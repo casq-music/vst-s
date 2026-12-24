@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CasqStyle.h"
+
 #include "PluginProcessor.h"
 #include "PresetBar.h"
 #include "UI/MirrorLookAndFeel.h"
@@ -17,6 +19,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override { casq::style::useSoftwareRenderer (*this); }   // dibujar con CPU en Windows
 
 private:
     void timerCallback() override;

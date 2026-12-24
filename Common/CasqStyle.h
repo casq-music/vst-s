@@ -13,6 +13,28 @@ namespace casq::style
     inline const juce::Colour violet { 0xffbd61ff };
     inline const juce::Colour cyan   { 0xff61ffbd };
 
+    // Color base del chasis (para que las vistas animadas pinten sus esquinas y puedan ser opacas)
+    inline const juce::Colour chassisColour { 0xff0e0f15 };
+
+    // En Windows JUCE dibuja con la tarjeta gráfica (Direct2D). Con repintados seguidos eso trababa la
+    // interfaz de Live, así que los plugins CASQ dibujan con la CPU (con sus imágenes guardadas en caché).
+    inline void useSoftwareRenderer (juce::Component& editor)
+    {
+        auto apply = [] (juce::Component& c)
+        {
+            if (auto* peer = c.getPeer())
+            {
+                const auto engines = peer->getAvailableRenderingEngines();
+                const int software = engines.indexOf ("Software Renderer");
+                if (software >= 0 && peer->getCurrentRenderingEngine() != software)
+                    peer->setCurrentRenderingEngine (software);
+            }
+        };
+        apply (editor);
+        juce::Component::SafePointer<juce::Component> safe (&editor);
+        juce::Timer::callAfterDelay (300, [safe, apply] { if (safe != nullptr) apply (*safe); });
+    }
+
     inline juce::Path rounded (juce::Rectangle<float> r, float radius)
     {
         juce::Path p;
