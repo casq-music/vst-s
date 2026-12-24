@@ -54,6 +54,24 @@ PulseEditor::~PulseEditor()
     setLookAndFeel (nullptr);
 }
 
+void PulseEditor::useSoftwareRenderer()
+{
+    if (auto* peer = getPeer())
+    {
+        const auto engines = peer->getAvailableRenderingEngines();
+        const int software = engines.indexOf ("Software Renderer");
+        if (software >= 0 && peer->getCurrentRenderingEngine() != software)
+            peer->setCurrentRenderingEngine (software);
+    }
+}
+
+void PulseEditor::parentHierarchyChanged()
+{
+    useSoftwareRenderer();
+    juce::Component::SafePointer<PulseEditor> safe (this);
+    juce::Timer::callAfterDelay (300, [safe] { if (safe != nullptr) safe->useSoftwareRenderer(); });
+}
+
 void PulseEditor::selectVoice (int v)
 {
     selectedVoice = juce::jlimit (0, pulse::numVoices - 1, v);

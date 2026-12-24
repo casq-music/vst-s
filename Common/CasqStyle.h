@@ -20,9 +20,36 @@ namespace casq::style
         return p;
     }
 
-    inline void dropShadow (juce::Graphics& g, const juce::Path& shape, float alpha, int radius, juce::Point<int> offset)
+    // Sombra difuminada GUARDADA: el desenfoque se calcula una sola vez por forma y tamaño, y después solo se copia.
+    // (Calcularlo en cada repintado bloqueaba la interfaz de Live cuando los pads o knobs se redibujaban seguido.)
+    inline void cachedShadow (juce::Graphics& g, juce::Rectangle<float> r, float corner, float alpha, int blur,
+                              juce::Point<int> offset, bool ellipse = false)
     {
-        juce::DropShadow (juce::Colours::black.withAlpha (alpha), radius, offset).drawForPath (g, shape);
+        if (r.isEmpty() || alpha <= 0.0f)
+            return;
+        const int pad = blur + 2;
+        const int w = juce::roundToInt (r.getWidth()), h = juce::roundToInt (r.getHeight());
+        const auto dest = juce::Rectangle<int> (juce::roundToInt (r.getX()) - pad + offset.x, juce::roundToInt (r.getY()) - pad + offset.y,
+                                                w + pad * 2, h + pad * 2);
+        if (! g.clipRegionIntersects (dest))
+            return;
+
+        const auto key = juce::String (w) + "x" + juce::String (h) + "_" + juce::String (juce::roundToInt (corner * 10.0f))
+                       + "_" + juce::String (blur) + (ellipse ? "e" : "r");
+        static std::map<juce::String, juce::Image> cache;
+        auto& img = cache[key];
+        if (! img.isValid())
+        {
+            img = juce::Image (juce::Image::ARGB, w + pad * 2, h + pad * 2, true, juce::SoftwareImageType());
+            juce::Graphics gi (img);
+            juce::Path p;
+            const auto local = juce::Rectangle<float> ((float) pad, (float) pad, (float) w, (float) h);
+            if (ellipse) p.addEllipse (local); else p.addRoundedRectangle (local, corner);
+            juce::DropShadow (juce::Colours::black, blur, {}).drawForPath (gi, p);
+        }
+        juce::Graphics::ScopedSaveState state (g);
+        g.setOpacity (juce::jlimit (0.0f, 1.0f, alpha));
+        g.drawImageAt (img, dest.getX(), dest.getY());
     }
 
     // Bisel: luz arriba, sombra abajo (piezas que sobresalen)
@@ -207,7 +234,7 @@ namespace casq::style
         const auto base = juce::Rectangle<float> (baseRadius * 2.0f, baseRadius * 2.0f).withCentre (centre);
         juce::Path basePath;
         basePath.addEllipse (base);
-        dropShadow (g, basePath, 0.75f, juce::jmax (3, (int) (size * 0.10f)), { 0, (int) juce::jmax (2.0f, size * 0.035f) });
+        cachedShadow (g, base, 0.0f, 0.75f, juce::jmax (3, (int) (size * 0.10f)), { 0, (int) juce::jmax (2.0f, size * 0.035f) }, true);
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xff262833), centre.x, base.getY(),
                                                  juce::Colour (0xff0d0e14), centre.x, base.getBottom(), false));
         g.fillPath (basePath);
@@ -219,7 +246,7 @@ namespace casq::style
         const auto cap = juce::Rectangle<float> (capRadius * 2.0f, capRadius * 2.0f).withCentre (centre.translated (0.0f, -size * 0.012f));
         juce::Path capPath;
         capPath.addEllipse (cap);
-        dropShadow (g, capPath, 0.7f, juce::jmax (2, (int) (size * 0.07f)), { 0, (int) juce::jmax (2.0f, size * 0.03f) });
+        cachedShadow (g, cap, 0.0f, 0.7f, juce::jmax (2, (int) (size * 0.07f)), { 0, (int) juce::jmax (2.0f, size * 0.03f) }, true);
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3c4a), cap.getCentreX() - capRadius * 0.4f, cap.getY(),
                                                  juce::Colour (0xff121319), cap.getCentreX() + capRadius * 0.3f, cap.getBottom(), true));
         g.fillPath (capPath);

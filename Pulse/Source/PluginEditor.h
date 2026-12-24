@@ -18,9 +18,11 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
 
 private:
     void selectVoice (int voice);
+    void useSoftwareRenderer();       // en Windows: dibujar con CPU (Direct2D + repintados seguidos trababa Live)
     void layoutVoiceKnobs();
 
     PulseProcessor& audioProcessor;

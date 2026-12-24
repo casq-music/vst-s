@@ -1,6 +1,7 @@
 #include "Pads.h"
 #include "Theme.h"
 #include "Physical.h"
+#include "CasqStyle.h"
 #include "../PluginProcessor.h"
 
 #include <cmath>
@@ -13,7 +14,7 @@ PadGrid::PadGrid (PulseProcessor& p) : processor (p)
 {
     for (int v = 0; v < 8; ++v)
         lastHits[(size_t) v] = processor.getHitCount (v);
-    startTimerHz (40);
+    startTimerHz (30);
 }
 
 void PadGrid::setSelected (int v)
@@ -69,8 +70,12 @@ void PadGrid::timerCallback()
             target = 1.0f;
         }
         auto& gl = glow[(size_t) v];
-        const float next = target > gl ? target : gl * 0.86f;
-        if (std::abs (next - gl) > 0.002f) { gl = next; dirty = true; }
+        const float next = target > gl ? target : gl * 0.82f;
+        if (std::abs (next - gl) > 0.004f)
+        {
+            gl = next;
+            repaint (padBounds (v).expanded (16.0f).getSmallestIntegerContainer());   // solo ese pad, no toda la fila
+        }
     }
     juce::uint32 switches = 0;
     for (int v = 0; v < 8; ++v)
@@ -104,7 +109,7 @@ void PadGrid::paint (juce::Graphics& g)
                 g.fillRoundedRectangle (face.expanded ((float) i * 2.2f), 14.0f + (float) i * 2.0f);
             }
 
-        phys::dropShadow (g, phys::rounded (r, 14.0f), 0.8f - 0.3f * gl, 14, { 0, (int) (6.0f - press) });
+        casq::style::cachedShadow (g, r, 14.0f, 0.8f - 0.3f * gl, 14, { 0, (int) (6.0f - press) });
 
         g.setColour (col.darker (2.4f).interpolatedWith (juce::Colour (0xff07080c), 0.35f));
         g.fillRoundedRectangle (sideRect, 14.0f);
@@ -162,7 +167,7 @@ void PadGrid::paint (juce::Graphics& g)
             const auto br = buttonBounds (v, solo).reduced (0.5f);
             const auto onCol = solo ? sky : yellow;
 
-            phys::dropShadow (g, phys::rounded (br, 6.0f), 0.7f, 6, { 0, on ? 1 : 3 });
+            casq::style::cachedShadow (g, br, 6.0f, 0.7f, 6, { 0, on ? 1 : 3 });
             g.setGradientFill (juce::ColourGradient (juce::Colour (on ? 0xff22242f : 0xff23252f), br.getX(), br.getY(),
                                                      juce::Colour (0xff121319), br.getX(), br.getBottom(), false));
             g.fillRoundedRectangle (br, 6.0f);
@@ -288,7 +293,7 @@ void HitView::paint (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0f16), glass.getX(), glass.getY(),
                                              juce::Colour (0xff07080c), glass.getX(), glass.getBottom(), false));
     g.fillRoundedRectangle (glass, 10.0f);
-    phys::innerShadow (g, glass, 10.0f, 0.9f, 12, { 0, 4 });
+    casq::style::innerShade (g, glass, 10.0f, 1.3f);
 
     auto plot = area.reduced (16.0f, 14.0f);
     plot.removeFromTop (16.0f);
