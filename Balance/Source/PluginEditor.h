@@ -7,6 +7,7 @@
 #include "UI/Knob.h"
 #include "UI/ResponseGraph.h"
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -19,6 +20,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void parentHierarchyChanged() override { casq::style::useSoftwareRenderer (*this); }   // dibujar con CPU en Windows
+
+    // Solo en la app: la app entrega aquí su configuración de audio para mostrarla DENTRO de la ventana
+    // (como ventana aparte, en Windows arrancaba con la tarjeta gráfica y se trababa o no aparecía).
+    static std::function<std::unique_ptr<juce::Component>()>& audioSettingsFactory();
+    void openAudioSettings();
+    void closeAudioSettings();
 
 private:
     void timerCallback() override;
@@ -35,6 +42,19 @@ private:
     juce::ComboBox presetBox, phaseBox, channelsBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, rescanButton { "Rescan" }, folderButton { "Folder" };
     juce::ToggleButton bypassButton { "BYPASS" }, safeButton { "SAFE HIGHS" };
+    juce::TextButton audioButton { "Audio" };          // solo en la app
+
+    // Panel de configuración de audio (dentro de la ventana)
+    struct SettingsOverlay : juce::Component
+    {
+        std::unique_ptr<juce::Component> content;
+        juce::TextButton closeButton { "Close" };
+        juce::Rectangle<int> panel;
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void mouseDown (const juce::MouseEvent&) override {}     // no deja pasar clics a lo de atrás
+    };
+    std::unique_ptr<SettingsOverlay> settingsOverlay;
 
     balance::ui::LabelledKnob strengthKnob, bassKnob, trebleKnob, boostKnob;
     juce::Label infoLabel, noteLabel;

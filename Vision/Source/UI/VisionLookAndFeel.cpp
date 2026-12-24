@@ -132,4 +132,34 @@ void VisionLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
     g.drawText (button.getButtonText(), r.translated (0.0f, down ? 1.0f : 0.0f), juce::Justification::centred);
 }
 
+
+//==============================================================================
+// Texto de los menús: mismo tamaño en todos los plugins; los nombres largos (presets, archivos) terminan en "..."
+juce::Font VisionLookAndFeel::getComboBoxFont (juce::ComboBox&)
+{
+    return font (13.5f);
+}
+
+void VisionLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    const int h = box.getHeight();
+    const int left = juce::roundToInt ((float) h * 0.45f);
+    const int right = juce::roundToInt ((float) h * 0.5f) + 14;      // espacio de la flecha
+    label.setBounds (left, 0, juce::jmax (10, box.getWidth() - left - right), h);
+    label.setFont (getComboBoxFont (box));
+    label.setMinimumHorizontalScale (1.0f);
+}
+
+void VisionLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& label)
+{
+    if (dynamic_cast<juce::ComboBox*> (label.getParentComponent()) == nullptr || label.isBeingEdited())
+    {
+        LookAndFeel_V4::drawLabel (g, label);
+        return;
+    }
+    g.setColour (label.findColour (juce::Label::textColourId).withMultipliedAlpha (label.isEnabled() ? 1.0f : 0.5f));
+    g.setFont (getComboBoxFont (*static_cast<juce::ComboBox*> (label.getParentComponent())));
+    g.drawFittedText (label.getText(), label.getLocalBounds(), label.getJustificationType(), 1, 1.0f);   // 1 línea: si no cabe, "..."
+}
+
 } // namespace vision::ui

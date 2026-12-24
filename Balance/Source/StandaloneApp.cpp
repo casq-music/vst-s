@@ -11,6 +11,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
+#include "PluginEditor.h"
+
 namespace
 {
 
@@ -50,7 +52,17 @@ public:
             settings->saveIfNeeded();
         }
 
+        // La configuración de audio se muestra DENTRO de la ventana de Balance (botón "Audio")
+        BalanceEditor::audioSettingsFactory() = [this]() -> std::unique_ptr<juce::Component>
+        {
+            if (window == nullptr)
+                return {};
+            return std::make_unique<juce::AudioDeviceSelectorComponent> (window->pluginHolder->deviceManager,
+                                                                          0, 2, 0, 2, false, false, true, false);
+        };
+
         window = std::make_unique<juce::StandaloneFilterWindow> ("Balance", juce::Colour (0xff0b0c12), std::move (holder));
+        hideOptionsButton (*window);
         window->setVisible (true);
 
         if (firstRun)
@@ -59,8 +71,12 @@ public:
 
     void shutdown() override
     {
+        BalanceEditor::audioSettingsFactory() = nullptr;
         if (window != nullptr)
+        {
             window->pluginHolder->savePluginState();
+            window->pluginHolder->saveAudioDeviceState();
+        }
         window = nullptr;
         appProperties.saveIfNeeded();
     }
@@ -77,25 +93,51 @@ public:
     }
 
 private:
+    static BalanceEditor* findEditor (juce::Component& root)
+    {
+        if (auto* e = dynamic_cast<BalanceEditor*> (&root))
+            return e;
+        for (auto* c : root.getChildren())
+            if (auto* e = findEditor (*c))
+                return e;
+        return nullptr;
+    }
+
+    // El botón "Options" de JUCE abre menús y la configuración como ventanas aparte: se esconde
+    static void hideOptionsButton (juce::Component& root)
+    {
+        for (auto* c : root.getChildren())
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (c))
+                if (b->getButtonText() == "Options")
+                    b->setVisible (false);
+            hideOptionsButton (*c);
+        }
+    }
+
     void showWelcome()
     {
         if (window == nullptr)
             return;
 
-        juce::AlertWindow::showMessageBoxAsync (
-            juce::MessageBoxIconType::InfoIcon, "Balance - setup",
-            "Balance corrects your headphones outside of Ableton, so the correction is never part of an export.\n\n"
+        auto* editor = findEditor (*window);
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::InfoIcon)
+                                          .withTitle ("Balance - setup")
+                                          .withMessage ("Balance corrects your headphones outside of Ableton, so the correction is never part of an export.\n\n"
             "1. Install a virtual audio cable (for example VB-Audio Virtual Cable, free).\n"
             "2. In Ableton: Preferences > Audio > Audio Output Device = the virtual cable.\n"
-            "3. Here, in Options > Audio Settings: Input = the virtual cable, Output = your headphones / interface.\n"
+            "3. Here, in the Audio button (top right): Input = the virtual cable, Output = your headphones / interface.\n"
             "   Use the same driver type and sample rate in both (ASIO if your interface has it, otherwise Windows Audio).\n\n"
-            "Leave Balance open while you mix. Your settings are remembered.",
-            "Open audio settings", window.get(),
-            juce::ModalCallbackFunction::create ([this] (int)
-            {
-                if (window != nullptr)
-                    window->pluginHolder->showAudioSettingsDialog();
-            }));
+            "Leave Balance open while you mix. Your settings are remembered.")
+                                          .withButton ("Open audio settings")
+                                          .withParentComponent (editor),      // dentro de la ventana
+                                      [this] (int)
+                                      {
+                                          if (window != nullptr)
+                                              if (auto* ed = findEditor (*window))
+                                                  ed->openAudioSettings();
+                                      });
     }
 
     juce::ApplicationProperties appProperties;

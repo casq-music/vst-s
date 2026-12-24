@@ -38,6 +38,11 @@ public:
         return nullptr;
 
     }
+    // Texto de los menús (cápsulas): mismo tamaño en todos; si no cabe, termina en "..." (nunca se aprieta la letra)
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    void drawLabel (juce::Graphics&, juce::Label&) override;
+
 
 
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&,

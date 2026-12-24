@@ -82,4 +82,5 @@ target_link_libraries(Balance
 # La versión Standalone es "Balance.exe": una app que corrige lo que llega por una entrada
 # (un cable de audio virtual con la salida de Ableton) para que nunca quede en una exportación.
 target_sources(Balance_Standalone PRIVATE Source/StandaloneApp.cpp)
+target_include_directories(Balance_Standalone PRIVATE Source ../Common)
 target_compile_definitions(Balance_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)

@@ -74,6 +74,13 @@ BalanceEditor::BalanceEditor (BalanceProcessor& p)
     addAndMakeVisible (noteLabel);
 
     rebuildPresetList();
+    if (audioSettingsFactory() != nullptr)          // solo en la app de Balance
+    {
+        audioButton.setTooltip ("Audio settings: input (virtual cable) and output (headphones).");
+        audioButton.onClick = [this] { openAudioSettings(); };
+        addAndMakeVisible (audioButton);
+    }
+
     setSize (kWidth, kHeight);
     startTimerHz (15);
 }
@@ -214,8 +221,67 @@ void BalanceEditor::paint (juce::Graphics& g)
     casq::style::drawHalos (g, *this);
 }
 
+std::function<std::unique_ptr<juce::Component>()>& BalanceEditor::audioSettingsFactory()
+{
+    static std::function<std::unique_ptr<juce::Component>()> factory;
+    return factory;
+}
+
+void BalanceEditor::openAudioSettings()
+{
+    if (settingsOverlay != nullptr || audioSettingsFactory() == nullptr)
+        return;
+    settingsOverlay = std::make_unique<SettingsOverlay>();
+    settingsOverlay->content = audioSettingsFactory()();
+    settingsOverlay->addAndMakeVisible (*settingsOverlay->content);
+    settingsOverlay->closeButton.onClick = [this] { closeAudioSettings(); };
+    settingsOverlay->addAndMakeVisible (settingsOverlay->closeButton);
+    addAndMakeVisible (*settingsOverlay);
+    settingsOverlay->setBounds (getLocalBounds());
+}
+
+void BalanceEditor::closeAudioSettings()
+{
+    if (settingsOverlay == nullptr)
+        return;
+    juce::Component::SafePointer<BalanceEditor> safe (this);
+    juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->settingsOverlay.reset(); });   // no borrar dentro del clic
+    settingsOverlay->setVisible (false);
+}
+
+void BalanceEditor::SettingsOverlay::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.55f));
+    casq::style::cachedShadow (g, panel.toFloat(), 18.0f, 0.8f, 18, { 0, 6 });
+    g.setColour (casq::style::chassisColour);
+    g.fillRoundedRectangle (panel.toFloat(), 18.0f);
+    casq::style::bevel (g, panel.toFloat(), 18.0f, 0.12f, 0.5f);
+    g.setColour (juce::Colour (0xffe8ebf7));
+    g.setFont (balance::ui::font (15.0f, true));
+    g.drawText ("AUDIO SETTINGS", panel.withHeight (48).withTrimmedLeft (22), juce::Justification::centredLeft);
+    g.setColour (juce::Colour (0xff7f869c));
+    g.setFont (balance::ui::font (11.5f));
+    g.drawText ("Input = the virtual cable from Ableton.   Output = your headphones / interface.",
+                panel.withTrimmedTop (34).withHeight (22).withTrimmedLeft (22), juce::Justification::centredLeft);
+    casq::style::drawHalos (g, *this);
+}
+
+void BalanceEditor::SettingsOverlay::resized()
+{
+    panel = getLocalBounds().withSizeKeepingCentre (juce::jmin (620, getWidth() - 40), juce::jmin (520, getHeight() - 40));
+    auto inner = panel.reduced (18);
+    inner.removeFromTop (48);
+    closeButton.setBounds (inner.removeFromBottom (34).removeFromRight (110));
+    inner.removeFromBottom (8);
+    if (content != nullptr)
+        content->setBounds (inner);
+}
+
 void BalanceEditor::resized()
 {
+    if (settingsOverlay != nullptr)
+        settingsOverlay->setBounds (getLocalBounds());
+
     auto area = getLocalBounds().reduced (18);
 
     // ---- Cabecera
@@ -225,6 +291,11 @@ void BalanceEditor::resized()
 
         bypassButton.setBounds (row.removeFromRight (96));
         row.removeFromRight (10);
+        if (audioButton.isVisible())
+        {
+            audioButton.setBounds (row.removeFromRight (66));
+            row.removeFromRight (6);
+        }
         folderButton.setBounds (row.removeFromRight (66));
         row.removeFromRight (6);
         rescanButton.setBounds (row.removeFromRight (66));
