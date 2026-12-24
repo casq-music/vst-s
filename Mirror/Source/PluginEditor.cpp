@@ -3,6 +3,14 @@
 #include "CasqIcons.h"
 #include "UI/Theme.h"
 
+// Cuadro de mensaje DENTRO de la ventana del plugin (una ventana aparte en Windows arranca con Direct2D y traba)
+static void showInsideMessage (juce::Component* parent, juce::MessageBoxIconType icon, const juce::String& title, const juce::String& message)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (icon).withTitle (title).withMessage (message)
+                                      .withButton ("OK").withParentComponent (parent), nullptr);
+}
+
+
 using namespace mirror::ui;
 
 namespace
@@ -68,7 +76,7 @@ MirrorEditor::MirrorEditor (MirrorProcessor& p)
         if (audioProcessor.getRecordState() == MirrorProcessor::kRecIdle && ! audioProcessor.isInputArriving()
             && ! audioProcessor.isSidechainConnected())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Mirror - REC",
+            showInsideMessage (this, juce::MessageBoxIconType::InfoIcon, "Mirror - REC",
                 "REC records what comes into Mirror's sidechain.\n\n"
                 "In Ableton Live: open Mirror's Sidechain section (the triangle on the device title bar), "
                 "choose the track to record in \"Audio From\" (your vocal track, or a track with the mic), then press REC and play.");
@@ -199,6 +207,8 @@ void MirrorEditor::showSampleReport (const juce::File& file, bool afterFailedLoa
     if (report.decodable)
         window->addButton ("Save fixed WAV", 2);
     window->addButton ("Close", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    addAndMakeVisible (window);                               // dentro de la ventana del plugin
+    window->setTopLeftPosition (getLocalBounds().getCentre() - window->getLocalBounds().getCentre());
 
     window->enterModalState (true, juce::ModalCallbackFunction::create (
         [safe = juce::Component::SafePointer<MirrorEditor> (this), file] (int result)
@@ -213,13 +223,13 @@ void MirrorEditor::showSampleReport (const juce::File& file, bool afterFailedLoa
                 juce::String error;
                 if (safe->audioProcessor.saveFixedCopy (file, saved, error))
                 {
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Sample troubleshooter",
+                    showInsideMessage (safe.getComponent(), juce::MessageBoxIconType::InfoIcon, "Sample troubleshooter",
                                                             "Saved a fixed copy:\n" + saved.getFullPathName()
                                                                 + "\n\nIt's a normal 24-bit WAV, so it opens anywhere. Loading it now.");
                     safe->askTypeAndLoad (saved);
                 }
                 else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sample troubleshooter", error);
+                    showInsideMessage (safe.getComponent(), juce::MessageBoxIconType::WarningIcon, "Sample troubleshooter", error);
             }
         }), true);
 }

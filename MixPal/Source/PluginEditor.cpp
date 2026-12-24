@@ -27,9 +27,6 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
       proc (p),
       graph (p),
       amountKnob  (p.apvts, "amount",  "Amount"),
-      inKnob      (p.apvts, "inTrim",  "In"),
-      dryWetKnob  (p.apvts, "dryWet",  "Dry/Wet"),
-      outKnob     (p.apvts, "outTrim", "Out"),
       thrKnob     (p.apvts, "thr",     "Threshold"),
       ratioKnob   (p.apvts, "ratio",   "Ratio"),
       attackKnob  (p.apvts, "attack",  "Attack"),
@@ -43,7 +40,10 @@ MixPalEditor::MixPalEditor (MixPalProcessor& p)
       monoKnob    (p.apvts, "monoFreq", "Mono Below"),
       widthKnob   (p.apvts, "width",    "Width"),
       driveKnob   (p.apvts, "drive",    "Drive"),
-      ceilingKnob (p.apvts, "ceiling",  "Ceiling")
+      ceilingKnob (p.apvts, "ceiling",  "Ceiling"),
+      inKnob      (p.apvts, "inTrim",  "In"),
+      dryWetKnob  (p.apvts, "dryWet",  "Dry/Wet"),
+      outKnob     (p.apvts, "outTrim", "Out")
 {
     setLookAndFeel (&lookAndFeel);
 

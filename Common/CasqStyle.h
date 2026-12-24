@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <map>
+#include <vector>
 
 // Estilo "físico" compartido por los plugins CASQ: chasis negro mate, paneles hundidos,
 // cápsulas con luz de fondo (backlight) y knobs de dos niveles con una pestaña de color.
@@ -42,6 +43,42 @@ namespace casq::style
         return p;
     }
 
+    // Desenfoque propio (3 pasadas de caja, sobre una imagen de CPU).
+    // OJO: juce::DropShadow crea por dentro una imagen "nativa", que en Windows es de la tarjeta gráfica (Direct2D):
+    // leerla y difuminarla ahí es lentísimo (segundos con decenas de sombras). Por eso no se usa.
+    inline juce::Image blurredMask (const juce::Path& shape, int w, int h, int radius)
+    {
+        juce::Image mask (juce::Image::SingleChannel, w, h, true, juce::SoftwareImageType());
+        {
+            juce::Graphics gm (mask);
+            gm.setColour (juce::Colours::white);
+            gm.fillPath (shape);
+        }
+        const int r = juce::jmax (1, juce::roundToInt ((float) radius * 0.5f));
+        juce::Image::BitmapData bd (mask, juce::Image::BitmapData::readWrite);
+        std::vector<int> line ((size_t) juce::jmax (w, h));
+        auto pass = [&] (int count, int length, auto pixel)
+        {
+            for (int n = 0; n < count; ++n)
+                for (int rep = 0; rep < 3; ++rep)
+                {
+                    for (int i = 0; i < length; ++i) line[(size_t) i] = *pixel (n, i);
+                    int sum = 0;
+                    for (int i = -r; i <= r; ++i) sum += (i >= 0 && i < length) ? line[(size_t) i] : 0;
+                    const int div = r * 2 + 1;
+                    for (int i = 0; i < length; ++i)
+                    {
+                        *pixel (n, i) = (juce::uint8) (sum / div);
+                        const int add = i + r + 1, sub = i - r;
+                        sum += (add < length ? line[(size_t) add] : 0) - (sub >= 0 ? line[(size_t) sub] : 0);
+                    }
+                }
+        };
+        pass (h, w, [&] (int y, int x) { return bd.getPixelPointer (x, y); });
+        pass (w, h, [&] (int x, int y) { return bd.getPixelPointer (x, y); });
+        return mask;
+    }
+
     // Sombra difuminada GUARDADA: el desenfoque se calcula una sola vez por forma y tamaño, y después solo se copia.
     // (Calcularlo en cada repintado bloqueaba la interfaz de Live cuando los pads o knobs se redibujaban seguido.)
     inline void cachedShadow (juce::Graphics& g, juce::Rectangle<float> r, float corner, float alpha, int blur,
@@ -67,7 +104,8 @@ namespace casq::style
             juce::Path p;
             const auto local = juce::Rectangle<float> ((float) pad, (float) pad, (float) w, (float) h);
             if (ellipse) p.addEllipse (local); else p.addRoundedRectangle (local, corner);
-            juce::DropShadow (juce::Colours::black, blur, {}).drawForPath (gi, p);
+            gi.setColour (juce::Colours::black);
+            gi.drawImageAt (blurredMask (p, img.getWidth(), img.getHeight(), blur), 0, 0, true);
         }
         juce::Graphics::ScopedSaveState state (g);
         g.setOpacity (juce::jlimit (0.0f, 1.0f, alpha));
@@ -198,9 +236,14 @@ namespace casq::style
             juce::Graphics gi (img);
             juce::Path p;
             p.addRoundedRectangle (juce::Rectangle<float> ((float) pad, (float) pad, (float) w, (float) h), (float) h * 0.5f);
-            juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 3 }).drawForPath (gi, p);
-            juce::DropShadow (colour.withAlpha (0.55f * amount), 16, { 0, 2 }).drawForPath (gi, p);
-            juce::DropShadow (colour.withAlpha (0.35f * amount), 6, { 0, 1 }).drawForPath (gi, p);
+            auto layer = [&] (juce::Colour c, int blur, int dy)
+            {
+                gi.setColour (c);
+                gi.drawImageAt (blurredMask (p.createPathWithRoundedCorners (0.0f), img.getWidth(), img.getHeight(), blur), 0, dy, true);
+            };
+            layer (juce::Colours::black.withAlpha (0.8f), 8, 3);
+            layer (colour.withAlpha (0.55f * amount), 16, 2);
+            layer (colour.withAlpha (0.35f * amount), 6, 1);
         }
         juce::Graphics::ScopedSaveState state (g);
         g.setOpacity (1.0f);          // drawImage usa la transparencia del último color elegido: se fija en 100 %

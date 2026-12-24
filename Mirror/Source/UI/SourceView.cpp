@@ -97,7 +97,7 @@ void SourceView::rebuildImage()
     const float scale = 2.0f;      // se dibuja al doble para pantallas de alta densidad
     const int w = juce::roundToInt ((float) area.getWidth() * scale);
     const int h = juce::roundToInt ((float) area.getHeight() * scale);
-    image = juce::Image (juce::Image::ARGB, w, h, true);
+    image = juce::Image (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());   // CPU: en Windows la de GPU es lenta
     juce::Graphics g (image);
 
     const Model& m = *model;
