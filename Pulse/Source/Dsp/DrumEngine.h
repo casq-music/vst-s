@@ -355,7 +355,10 @@ public:
         {
             auto& s = states[(size_t) v];
             if (! s.active && std::fabs (s.carry) < 1.0e-6f)
+            {
+                s.meter = 0.0f;          // en silencio el medidor vuelve a cero (si no, el pad quedaba "prendido")
                 continue;
+            }
 
             const auto& live = params[(size_t) v];
             const float gain = std::pow (10.0f, live.levelDb / 20.0f) * master;

@@ -64,13 +64,14 @@ void PadGrid::timerCallback()
     {
         const int h = processor.getHitCount (v);
         float target = juce::jlimit (0.0f, 1.0f, std::sqrt (processor.getVoiceLevel (v)) * 1.1f);
+        if (target < 0.02f) target = 0.0f;
         if (h != lastHits[(size_t) v])
         {
             lastHits[(size_t) v] = h;
             target = 1.0f;
         }
         auto& gl = glow[(size_t) v];
-        const float next = target > gl ? target : gl * 0.82f;
+        const float next = juce::jmax (target, gl * 0.82f);        // sube al instante, baja suave (sin parpadeo)
         if (std::abs (next - gl) > 0.004f)
         {
             gl = next;
@@ -129,8 +130,8 @@ void PadGrid::paint (juce::Graphics& g)
 
         if (sel)
         {
-            g.setColour (col.withAlpha (0.95f));
-            g.drawRoundedRectangle (face.reduced (1.0f), 13.0f, 2.0f);
+            g.setColour (col.withAlpha (0.7f));
+            g.drawRoundedRectangle (face.reduced (0.8f), 13.5f, 1.4f);
         }
 
         // Punto de color + nombre + nota MIDI
