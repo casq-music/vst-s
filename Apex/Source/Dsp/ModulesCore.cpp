@@ -199,7 +199,10 @@ private:
 };
 
 //==============================================================================
-// DYNAMICS: compresor de 3 bandas
+// DYNAMICS: compresor de 3 bandas.
+// Detector de cada banda: pico con hold de medio ciclo de la frecuencia más grave de esa banda
+// (x 0.707 para que un tono mida igual que su RMS). Así la ganancia no sigue la onda y los graves
+// no se distorsionan aunque el ataque y el release sean rápidos.
 class Dynamics : public Module
 {
 public:
@@ -220,8 +223,8 @@ public:
         };
     }
 
-    void prepare (double sr, int) override { fs = sr; for (auto& c : split) c.set (fs, { 150, 3000 }); for (auto& p : pm) p.set (fs, { 150, 3000 }); for (auto& d : rms) d.set (fs, 0.005); reset(); }
-    void reset() override { for (auto& c : split) c.reset(); for (auto& p : pm) p.reset(); for (auto& d : rms) d.reset(); for (auto& g : sm) g.reset(); }
+    void prepare (double sr, int) override { fs = sr; for (auto& c : split) c.set (fs, { x1, x2 }); for (auto& p : pm) p.set (fs, { x1, x2 }); setHolds(); reset(); }
+    void reset() override { for (auto& c : split) c.reset(); for (auto& p : pm) p.reset(); for (auto& d : hold) d.reset(); for (auto& g : sm) g.reset(); }
     void phaseMatch (float* L, float* R, int n, int slot) override { pm[(size_t) slot].process (L, R, n); }
     void setParams (const float* v) override
     {
@@ -230,6 +233,7 @@ public:
             x1 = v[0]; x2 = std::max (v[1], v[0] * 1.5f);
             for (auto& c : split) c.set (fs, { x1, x2 });
             for (auto& p : pm) p.set (fs, { x1, x2 });
+            setHolds();
         }
         for (int b = 0; b < 3; ++b) { thr[(size_t) b] = v[2 + b * 2]; ratio[(size_t) b] = v[3 + b * 2]; }
         for (auto& g : sm) g.set (fs, v[8] * 0.001, v[9] * 0.001);
@@ -246,8 +250,8 @@ public:
             float outL = 0.0f, outR = 0.0f;
             for (int b = 0; b < 3; ++b)
             {
-                const float lvl = rms[(size_t) b].process (std::max (std::fabs (bl[b]), std::fabs (br[b])));
-                const float gr = sm[(size_t) b].process (compressorGainReduction (gainToDb (lvl), thr[(size_t) b], ratio[(size_t) b], 6.0f));
+                const float lvl = 0.70710678f * hold[(size_t) b].process (std::max (std::fabs (bl[b]), std::fabs (br[b])));
+                const float gr = sm[(size_t) b].process (compressorGainReduction (gainToDb (lvl + 1.0e-9f), thr[(size_t) b], ratio[(size_t) b], 6.0f));
                 maxGr = std::max (maxGr, gr);
                 const float g = dbToGain (-gr);
                 outL += bl[b] * g;
@@ -260,17 +264,25 @@ public:
     }
 
 private:
+    void setHolds()
+    {
+        hold[0].setSeconds (0.5 / 25.0, fs);       // banda grave: hasta ~25 Hz
+        hold[1].setSeconds (0.5 / x1, fs);
+        hold[2].setSeconds (0.5 / x2, fs);
+    }
+
     double fs = 48000.0;
     float x1 = 150, x2 = 3000, makeup = 1.0f;
     std::array<float, 3> thr {}, ratio {};
     std::array<Splitter, 2> split;
     std::array<AllpassChain, 2> pm;
-    std::array<RmsDetector, 3> rms;
+    std::array<SlidingMax, 3> hold;
     std::array<GainSmoother, 3> sm;
 };
 
 //==============================================================================
-// EXCITER: armónicos en 3 bandas (con oversampling 2x)
+// EXCITER: armónicos en 3 bandas, con oversampling 4x (los armónicos de los agudos no vuelven
+// como aliasing) y un pasa bajos a 20 kHz sobre los armónicos generados.
 class Exciter : public Module
 {
 public:
@@ -288,22 +300,23 @@ public:
 
     void prepare (double sr, int) override
     {
-        fs2 = sr * 2.0; fs1 = sr;
-        for (auto& c : split) c.set (fs2, { 800, 5000 });
-        for (auto& p : pm) p.set (fs1, { 800, 5000 });
+        fs4 = sr * 4.0; fs1 = sr;
+        for (auto& c : split) c.set (fs4, { x1, x2 });
+        for (auto& p : pm) p.set (fs1, { x1, x2 });
+        for (auto& f : harmLp) f.set (Svf::Mode::lowpass, fs4, std::min (20000.0, 0.45 * sr), 0.7071);
         for (auto& d : dc) d.set (sr);
         reset();
     }
-    void reset() override { for (auto& o : os) o.reset(); for (auto& c : split) c.reset(); for (auto& p : pm) p.reset(); for (auto& d : dc) d.reset(); }
+    void reset() override { for (auto& o : os) o.reset(); for (auto& c : split) c.reset(); for (auto& p : pm) p.reset(); for (auto& d : dc) d.reset(); for (auto& f : harmLp) f.reset(); }
     void phaseMatch (float* L, float* R, int n, int slot) override { pm[(size_t) slot].process (L, R, n); }
-    int latency() const override { return Oversampler2x::kLatency; }
+    int latency() const override { return Oversampler4x::kLatency; }
 
     void setParams (const float* v) override
     {
         if (v[0] != x1 || v[1] != x2)
         {
             x1 = v[0]; x2 = std::max (v[1], v[0] * 1.5f);
-            for (auto& c : split) c.set (fs2, { x1, x2 });
+            for (auto& c : split) c.set (fs4, { x1, x2 });
             for (auto& p : pm) p.set (fs1, { x1, x2 });
         }
         for (int b = 0; b < 3; ++b) drive[(size_t) b] = v[2 + b] / 100.0f;
@@ -320,25 +333,26 @@ public:
             for (int i = 0; i < n; ++i)
             {
                 const float in = io[c][i];
-                float up[2];
-                os[(size_t) c].up (in, up[0], up[1]);
+                float up[4];
+                os[(size_t) c].up (in, up);
                 for (float& s : up)
                 {
                     float bands[4];
                     split[(size_t) c].process (s, bands);
-                    float y = 0.0f;
+                    float y = 0.0f, harmSum = 0.0f;
                     for (int b = 0; b < 3; ++b)
                     {
+                        y += bands[b];
                         const float d = drive[(size_t) b];
-                        if (d <= 0.0f) { y += bands[b]; continue; }
+                        if (d <= 0.0f) continue;
                         const float g = dbToGain (d * 24.0f);
                         const float harm = shape (bands[b] * g) / g - bands[b];
-                        y += bands[b] + harm * d * 2.0f;
+                        harmSum += harm * d * 2.0f;
                         activity = std::max (activity, std::fabs (harm));
                     }
-                    s = y;
+                    s = y + harmLp[(size_t) c].process (harmSum);     // solo los armónicos audibles (< 20 kHz)
                 }
-                io[c][i] = dc[(size_t) c].process (os[(size_t) c].down (up[0], up[1]));   // la mezcla la hace el Dry/Wet del módulo
+                io[c][i] = dc[(size_t) c].process (os[(size_t) c].down (up));   // la mezcla la hace el Dry/Wet del módulo
             }
         }
         setMeter (std::max (0.0f, gainToDb (activity + 1.0e-6f) + 60.0f));   // actividad: 0 (nada) .. 60
@@ -356,11 +370,12 @@ private:
         }
     }
 
-    double fs2 = 96000.0, fs1 = 48000.0;
+    double fs4 = 192000.0, fs1 = 48000.0;
     float x1 = 800, x2 = 5000;
     int mode = 1;
     std::array<float, 3> drive {};
-    std::array<Oversampler2x, 2> os;
+    std::array<Oversampler4x, 2> os;
+    std::array<Svf, 2> harmLp;
     std::array<Splitter, 2> split;
     std::array<AllpassChain, 2> pm;
     std::array<DcBlocker, 2> dc;
@@ -569,7 +584,10 @@ private:
 };
 
 //==============================================================================
-// MAXIMIZER: limitador con anticipación (lookahead) a 2x, techo exacto
+// MAXIMIZER: limitador con anticipación (lookahead) a 2x, techo exacto.
+// Para que los graves no se distorsionen, la ganancia no se suelta entre los picos de una misma onda:
+// después de cada pico se mantiene ("hold") ~ medio ciclo de un bajo de 20 Hz y recién ahí empieza el release.
+// Sin esto el volumen subía y bajaba dentro de cada ciclo del bajo (distorsión de ~2-10 % en 40 Hz).
 class Maximizer : public Module
 {
 public:
@@ -585,9 +603,11 @@ public:
     void prepare (double sr, int) override
     {
         fs2 = sr * 2.0;
-        look = 2 * (int) std::round (0.0005 * fs2) + 1;          // impar: retardo entero a la frecuencia normal
-        minBuf.assign ((size_t) look, 1.0f);
+        look = 2 * (int) std::round (0.0015 * fs2) + 1;          // impar: retardo entero a la frecuencia normal
+        holdLen = (int) std::round (0.025 * fs2);
         boxBuf.assign ((size_t) look, 1.0f);
+        dqVal.assign ((size_t) look + 1, 1.0f);
+        dqIdx.assign ((size_t) look + 1, 0);
         for (auto& d : delay) d.setMax (look + 4);
         reset();
     }
@@ -595,9 +615,9 @@ public:
     {
         for (auto& o : os) o.reset();
         for (auto& d : delay) d.reset();
-        std::fill (minBuf.begin(), minBuf.end(), 1.0f);
         std::fill (boxBuf.begin(), boxBuf.end(), 1.0f);
-        boxSum = (double) look; pos = 0; relEnv = 1.0f;
+        boxSum = (double) look; pos = 0; relEnv = 1.0f; holdLeft = 0;
+        dqHead = dqTail = 0; tick = 0;
     }
     int latency() const override { return Oversampler2x::kLatency + (look - 1) / 2; }
 
@@ -611,6 +631,7 @@ public:
     void process (float* L, float* R, int n) override
     {
         float minGain = 1.0f;
+        const int cap = look + 1;
         for (int i = 0; i < n; ++i)
         {
             float ul[2], ur[2];
@@ -621,12 +642,27 @@ public:
             {
                 const float peak = std::max (std::fabs (ul[k]), std::fabs (ur[k]));
                 const float req = peak > ceil ? ceil / peak : 1.0f;
-                relEnv = std::min (req, relEnv + (1.0f - relEnv) * relCoef);
 
-                // mínimo de la ventana de anticipación
-                minBuf[(size_t) pos] = relEnv;
-                float mn = 1.0f;
-                for (float g : minBuf) mn = std::min (mn, g);
+                // hold: un pico igual o más fuerte que el actual renueva la espera; si no, se suelta con el release
+                if (req <= relEnv * 1.02f)
+                {
+                    relEnv = std::min (relEnv, req);
+                    holdLeft = holdLen;
+                }
+                else if (holdLeft > 0)
+                    --holdLeft;
+                else
+                    relEnv = std::min (req, relEnv + (1.0f - relEnv) * relCoef);
+
+                // mínimo de la ventana de anticipación (cola monótona: O(1) por muestra)
+                while (dqTail != dqHead && dqVal[(size_t) ((dqTail + cap - 1) % cap)] >= relEnv)
+                    dqTail = (dqTail + cap - 1) % cap;
+                dqVal[(size_t) dqTail] = relEnv; dqIdx[(size_t) dqTail] = tick;
+                dqTail = (dqTail + 1) % cap;
+                while (dqIdx[(size_t) dqHead] <= tick - look)
+                    dqHead = (dqHead + 1) % cap;
+                const float mn = dqVal[(size_t) dqHead];
+                ++tick;
 
                 // promedio de la ventana: la ganancia baja suavemente antes del pico
                 boxSum += (double) mn - (double) boxBuf[(size_t) pos];
@@ -649,10 +685,12 @@ public:
 
 private:
     double fs2 = 96000.0;
-    int look = 97, pos = 0;
+    int look = 289, pos = 0, holdLen = 2400, holdLeft = 0, dqHead = 0, dqTail = 0;
+    long long tick = 0;
     float inGain = 1.0f, ceil = 0.89f, relCoef = 0.001f, relEnv = 1.0f;
-    double boxSum = 97.0;
-    std::vector<float> minBuf, boxBuf;
+    double boxSum = 289.0;
+    std::vector<float> boxBuf, dqVal;
+    std::vector<long long> dqIdx;
     std::array<Oversampler2x, 2> os;
     std::array<Delay, 2> delay;
 };
@@ -671,7 +709,7 @@ std::vector<ModuleInfo> coreModules()
         makeInfo<Dynamics>  ("dyn",     "Dynamics",    "3-band compressor."),
         makeInfo<Equalizer> ("eq1",     "Equalizer 1", "Low cut, low shelf, 3 bells, high shelf, high cut."),
         makeInfo<Equalizer> ("eq2",     "Equalizer 2", "Second equalizer, same controls."),
-        makeInfo<Exciter>   ("exciter", "Exciter",     "Adds harmonics in 3 bands (2x oversampled)."),
+        makeInfo<Exciter>   ("exciter", "Exciter",     "Adds harmonics in 3 bands (4x oversampled)."),
         makeInfo<Imager>    ("imager",  "Imager",      "Stereo width in 3 bands."),
         makeInfo<MatchEq>   ("match",   "Match EQ",    "Learns a reference and your mix, then EQs toward the reference."),
         makeInfo<Maximizer> ("maxim",   "Maximizer",   "Look-ahead limiter, 2x oversampled, exact ceiling."),

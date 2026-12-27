@@ -245,14 +245,16 @@ struct Delay
 //==============================================================================
 // Oversampling 2x con filtros FIR de media banda (fase lineal, ~95 dB de rechazo).
 // Latencia total (subir + bajar) = kLatency muestras a la frecuencia normal.
-class Oversampler2x
+template <int Taps>
+class HalfbandOversampler
 {
 public:
-    static constexpr int kTaps = 63;
-    static constexpr int kLatency = (kTaps - 1) / 2;   // 31 muestras
+    static constexpr int kTaps = Taps;
+    static constexpr int kLatency = (kTaps - 1) / 2;   // a la frecuencia de entrada
 
-    Oversampler2x()
+    HalfbandOversampler()
     {
+        std::array<double, kTaps> h {};
         const int M = (kTaps - 1) / 2;
         const double beta = 9.0;
         auto bessel0 = [] (double x)
@@ -272,54 +274,154 @@ public:
         double sum = 0.0;
         for (double v : h) sum += v;
         for (double& v : h) v /= sum;                   // ganancia DC exacta = 1
+
+        // Filtro de media banda: la mitad de los coeficientes son 0. Solo se guardan los demás
+        // (la mitad de cálculos que un FIR normal).
+        for (int n = 0; n < kTaps; ++n)
+        {
+            if (std::fabs (h[(size_t) n]) < 1.0e-12) continue;
+            const float c = (float) h[(size_t) n];
+            if ((n & 1) == 0) { upTap[0][(size_t) upCount[0]] = n / 2; upCoef[0][(size_t) upCount[0]++] = 2.0f * c; }
+            else              { upTap[1][(size_t) upCount[1]] = n / 2; upCoef[1][(size_t) upCount[1]++] = 2.0f * c; }
+            downTap[(size_t) downCount] = n; downCoef[(size_t) downCount++] = c;
+        }
         reset();
     }
 
-    void reset() noexcept { upHist.fill (0.0f); downHist.fill (0.0f); upPos = downPos = 0; }
+    void reset() noexcept { upHist.fill (0.0f); downHist.fill (0.0f); upPos = 0; downPos = 0; }
 
     // Una muestra de entrada -> dos muestras a 2x
     void up (float x, float& y0, float& y1) noexcept
     {
-        upHist[(size_t) upPos] = x;
-        // salida par: usa coeficientes pares; impar: coeficientes impares (relleno con ceros + ganancia 2)
-        double a = 0.0, b = 0.0;
-        int idx = upPos;
-        for (int k = 0; k < (kTaps + 1) / 2; ++k)
-        {
-            const float s = upHist[(size_t) idx];
-            a += h[(size_t) (2 * k)] * s;
-            if (2 * k + 1 < kTaps) b += h[(size_t) (2 * k + 1)] * s;
-            idx = idx == 0 ? kHist - 1 : idx - 1;
-        }
-        upPos = (upPos + 1) % kHist;
-        y0 = (float) (2.0 * a);
-        y1 = (float) (2.0 * b);
+        upPos = upPos == 0 ? kUp - 1 : upPos - 1;
+        upHist[(size_t) upPos] = upHist[(size_t) (upPos + kUp)] = x;
+        const float* s = upHist.data() + upPos;          // s[k] = entrada de hace k muestras
+        float a = 0.0f, b = 0.0f;
+        for (int i = 0; i < upCount[0]; ++i) a += upCoef[0][(size_t) i] * s[upTap[0][(size_t) i]];
+        for (int i = 0; i < upCount[1]; ++i) b += upCoef[1][(size_t) i] * s[upTap[1][(size_t) i]];
+        y0 = a;
+        y1 = b;
     }
 
     // Dos muestras a 2x -> una muestra de salida (se filtra en la muestra par: retardo entero)
     float down (float x0, float x1) noexcept
     {
-        downHist[(size_t) downPos] = x0;
-        double acc = 0.0;
-        int idx = downPos;
-        for (int k = 0; k < kTaps; ++k)
-        {
-            acc += h[(size_t) k] * downHist[(size_t) idx];
-            idx = idx == 0 ? kHistD - 1 : idx - 1;
-        }
-        downPos = (downPos + 1) % kHistD;
-        downHist[(size_t) downPos] = x1;
-        downPos = (downPos + 1) % kHistD;
-        return (float) acc;
+        push (x0);
+        const float* s = downHist.data() + downPos;
+        float acc = 0.0f;
+        for (int i = 0; i < downCount; ++i) acc += downCoef[(size_t) i] * s[downTap[(size_t) i]];
+        push (x1);
+        return acc;
     }
 
 private:
-    static constexpr int kHist = (kTaps + 1) / 2 + 1;
-    static constexpr int kHistD = kTaps + 1;
-    std::array<double, kTaps> h {};
-    std::array<float, kHist> upHist {};
-    std::array<float, kHistD> downHist {};
+    void push (float x) noexcept
+    {
+        downPos = downPos == 0 ? kTaps - 1 : downPos - 1;
+        downHist[(size_t) downPos] = downHist[(size_t) (downPos + kTaps)] = x;
+    }
+
+    static constexpr int kUp = (kTaps + 1) / 2;
+    std::array<std::array<int, kUp>, 2> upTap {};
+    std::array<std::array<float, kUp>, 2> upCoef {};
+    std::array<int, 2> upCount {};
+    std::array<int, kTaps> downTap {};
+    std::array<float, kTaps> downCoef {};
+    int downCount = 0;
+    std::array<float, 2 * kUp> upHist {};
+    std::array<float, 2 * kTaps> downHist {};
     int upPos = 0, downPos = 0;
+};
+
+using Oversampler2x = HalfbandOversampler<63>;     // latencia 31 muestras
+
+// Oversampling 4x: dos etapas de 2x (la segunda con 65 coeficientes para que la latencia sea entera).
+// Latencia = 31 + 32/2 = 47 muestras a la frecuencia normal. Para saturaciones: los armónicos que
+// generan quedan por debajo de 96 kHz y el filtro de bajada los quita antes de volver (sin aliasing).
+class Oversampler4x
+{
+public:
+    static constexpr int kLatency = Oversampler2x::kLatency + HalfbandOversampler<65>::kLatency / 2;
+
+    void reset() noexcept { outer.reset(); inner.reset(); }
+
+    // y: 4 muestras a 4x
+    void up (float x, float* y) noexcept
+    {
+        float a, b;
+        outer.up (x, a, b);
+        inner.up (a, y[0], y[1]);
+        inner.up (b, y[2], y[3]);
+    }
+    float down (const float* y) noexcept
+    {
+        const float a = inner.down (y[0], y[1]);
+        const float b = inner.down (y[2], y[3]);
+        return outer.down (a, b);
+    }
+
+private:
+    Oversampler2x outer;
+    HalfbandOversampler<65> inner;
+};
+
+// Saturación con oversampling 4x. Con amount 0 no pasa por los filtros: solo se retrasa (sin color)
+// para que la latencia del módulo no cambie.
+struct Saturator4x
+{
+    void prepare() { delay.setMax (Oversampler4x::kLatency + 2); reset(); }
+    void reset() noexcept { os.reset(); delay.reset(); }
+
+    template <typename Fn>
+    float process (float x, bool active, Fn&& curve) noexcept
+    {
+        if (! active)
+        {
+            os.reset();
+            return delay.process (x, Oversampler4x::kLatency);
+        }
+        delay.process (x, Oversampler4x::kLatency);
+        float u[4];
+        os.up (x, u);
+        for (float& v : u) v = curve (v);
+        return os.down (u);
+    }
+
+    Oversampler4x os;
+    Delay delay;
+};
+
+//==============================================================================
+// Máximo de una ventana deslizante (cola monótona, O(1) por muestra).
+// Detector de nivel "con hold": si la ventana cubre medio ciclo de la nota más grave, el nivel de un
+// tono constante queda quieto y la ganancia no sigue la forma de onda (es lo que distorsionaba los graves).
+struct SlidingMax
+{
+    void set (int windowSamples)
+    {
+        w = std::max (1, windowSamples);
+        val.assign ((size_t) w + 1, 0.0f);
+        idx.assign ((size_t) w + 1, 0);
+        reset();
+    }
+    void setSeconds (double seconds, double fs) { set ((int) std::ceil (seconds * fs)); }
+    void reset() noexcept { head = tail = 0; t = 0; }
+    float process (float x) noexcept
+    {
+        const int cap = w + 1;
+        while (tail != head && val[(size_t) ((tail + cap - 1) % cap)] <= x)
+            tail = (tail + cap - 1) % cap;
+        val[(size_t) tail] = x; idx[(size_t) tail] = t;
+        tail = (tail + 1) % cap;
+        while (idx[(size_t) head] <= t - w)
+            head = (head + 1) % cap;
+        ++t;
+        return val[(size_t) head];
+    }
+    int w = 1, head = 0, tail = 0;
+    long long t = 0;
+    std::vector<float> val;
+    std::vector<long long> idx;
 };
 
 //==============================================================================

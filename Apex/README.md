@@ -35,10 +35,10 @@ módulos que armas, reordenas y guardas en presets. Tiene 21 módulos en tres fa
 | Core | Dynamic EQ | 4 bandas cuya ganancia depende del nivel de su banda (umbral + ganancia) |
 | Core | Dynamics | Compresor de 3 bandas con crossovers ajustables |
 | Core | Equalizer 1 / 2 | Corte de graves, estante grave, 3 campanas, estante agudo, corte de agudos |
-| Core | Exciter | Armónicos en 3 bandas (Warm, Tube, Tape, Retro), con oversampling 2x |
+| Core | Exciter | Armónicos en 3 bandas (Warm, Tube, Tape, Retro), con oversampling 4x |
 | Core | Imager | Ancho estéreo en 3 bandas |
 | Core | Match EQ | Aprende el espectro de una referencia y de tu mezcla, y ecualiza hacia la referencia |
-| Core | Maximizer | Limitador con anticipación a 2x y techo exacto |
+| Core | Maximizer | Limitador con anticipación (1.5 ms) a 2x, hold para graves limpios y techo exacto |
 | Modern | Bass Control | Comprime la banda grave para que el bajo se mantenga parejo (y opción mono) |
 | Modern | Clarity | Rellena dinámicamente las bandas medias/agudas que quedan por debajo del promedio |
 | Modern | Impact | Más o menos golpe (transitorios) en 4 bandas |
@@ -52,6 +52,18 @@ módulos que armas, reordenas y guardas en presets. Tiene 21 módulos en tres fa
 | Vintage | Vintage EQ | Ecualizador pasivo de válvulas (realce y atenuación de graves a la vez) |
 | Vintage | Vintage Limiter | Limitador de válvulas con 6 constantes de tiempo |
 | Vintage | Vintage Tape | Saturación de cinta, head bump y caída de agudos según la velocidad |
+
+### Calidad del sonido
+
+- **Detectores con hold:** los compresores, limitadores y módulos de transitorios miden el nivel con un
+  "hold" de medio ciclo de la nota más grave de su banda. Así la ganancia no sube y baja dentro de cada
+  onda del bajo, que es lo que lo distorsiona. Con un tono sostenido, la distorsión que agregan es
+  prácticamente cero.
+- **Saturaciones con oversampling 4x** (Exciter, Vintage Comp, Vintage EQ, Vintage Limiter, Vintage Tape):
+  los armónicos que generan no vuelven como aliasing.
+- **Color calibrado como equipo real:** a −6 dBFS, Tube Drive 20 % (Vintage Comp/EQ) o Color 30 %
+  (Vintage Limiter) agregan ~0.3 % de distorsión. Más drive = más color. Vintage Tape con Drive 0 dB
+  ≈ 1 %, como cinta a nivel nominal.
 
 ### Match EQ paso a paso
 1. Agrega **Match EQ** a la cadena y selecciónalo.

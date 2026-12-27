@@ -445,6 +445,74 @@ int main()
         check (std::fabs (worst) < 0.3, "Dry/Wet general al 50 % (6 modulos, 3 multibanda): peor desviacion", worst, "dB");
     }
 
+    // ------------------------------------------------------------------ 12. Graves limpios y sin aliasing
+    std::printf ("\n12) Calidad: graves sin distorsion al comprimir/limitar, saturaciones sin aliasing\n");
+    {
+        const double fs = 48000.0;
+        auto goert = [fs] (const std::vector<float>& x, int from, double f)
+        {
+            double re = 0, im = 0; const int n = (int) x.size() - from;
+            for (int i = 0; i < n; ++i)
+            {
+                const double w = 0.5 - 0.5 * std::cos (2 * kPi * i / (n - 1));
+                re += x[(size_t) (from + i)] * w * std::cos (2 * kPi * f * i / fs);
+                im += x[(size_t) (from + i)] * w * std::sin (2 * kPi * f * i / fs);
+            }
+            return std::sqrt (re * re + im * im);
+        };
+        auto runWith = [fs] (const char* id, std::vector<std::pair<int, float>> set, const std::vector<float>& sig)
+        {
+            const int idx = findModule (id);
+            auto m = registry()[(size_t) idx].create();
+            m->prepare (fs, 512);
+            auto p = defaults (idx);
+            for (auto& kv : set) p[(size_t) kv.first] = kv.second;
+            m->setParams (p.data());
+            auto L = sig, R = sig;
+            runModule (*m, L, R, 512);
+            return L;
+        };
+        const int n = (int) (fs * 3), from = (int) (fs * 1.5);
+        std::vector<float> bass ((size_t) n), high ((size_t) n);
+        for (int i = 0; i < n; ++i)
+        {
+            bass[(size_t) i] = (float) (0.7 * std::sin (2 * kPi * 40 * i / fs) + 0.1 * std::sin (2 * kPi * 2000 * i / fs));
+            high[(size_t) i] = (float) (0.5 * std::sin (2 * kPi * 15000 * i / fs));
+        }
+
+        // Dinámica: bajo de 40 Hz comprimido/limitado -> distorsion e intermodulacion < -80 dB
+        struct D { const char* id; std::vector<std::pair<int, float>> set; const char* what; };
+        for (const D& d : std::vector<D> {
+                 { "maxim", { { 0, 6.0f }, { 2, 10.0f } }, "Maximizer (+6 dB, release 10 ms)" },
+                 { "dyn", { { 8, 0.1f }, { 9, 10.0f }, { 2, -30.0f }, { 3, 10.0f } }, "Dynamics (ataque 0.1 ms, release 10 ms)" },
+                 { "bass", { { 1, -30.0f }, { 2, 10.0f } }, "Bass Control (10:1)" },
+                 { "impact", { { 0, 100.0f } }, "Impact (Low +100)" },
+                 { "lowfocus", { { 1, 100.0f } }, "Low End Focus (+100)" },
+                 { "unlimiter", { { 0, 100.0f } }, "Unlimiter (100 %)" },
+                 { "rebalance", { { 2, 6.0f } }, "Master Rebalance (drums +6)" },
+                 { "vcomp", { { 4, 0.0f }, { 0, -30.0f }, { 2, 0.1f } }, "Vintage Comp (sin tubo, ataque 0.1 ms)" },
+                 { "vlimit", { { 3, 0.0f } }, "Vintage Limiter (sin color)" } })
+        {
+            auto y = runWith (d.id, d.set, bass);
+            double h = 0, sb = 0;
+            const double f1 = goert (y, from, 40), c = goert (y, from, 2000);
+            for (int k = 2; k <= 20; ++k) { const double v = goert (y, from, 40.0 * k); h += v * v; }
+            for (int k = 1; k <= 6; ++k) { const double u = goert (y, from, 2000 + 40.0 * k), w = goert (y, from, 2000 - 40.0 * k); sb += u * u + w * w; }
+            const double worst = std::max (20 * std::log10 (std::sqrt (h) / f1 + 1e-20), 20 * std::log10 (std::sqrt (sb) / c + 1e-20));
+            check (worst < -80.0, std::string (d.what) + ": distorsion/intermodulacion del bajo", worst, "dB");
+        }
+
+        // Saturaciones con sus valores de fabrica: poco aliasing con un tono de 15 kHz
+        for (const char* id : { "exciter", "vcomp", "veq", "vlimit", "vtape" })
+        {
+            auto y = runWith (id, {}, high);
+            double al = 0;
+            for (double f : { 3000.0, 6000.0, 9000.0, 12000.0, 18000.0, 21000.0 }) { const double v = goert (y, from, f); al += v * v; }
+            const double rel = 20 * std::log10 (std::sqrt (al) / goert (y, from, 15000) + 1e-20);
+            check (rel < -85.0, registry()[(size_t) findModule (id)].name + " (fabrica): aliasing de un tono de 15 kHz", rel, "dB");
+        }
+    }
+
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");
     return failures == 0 ? 0 : 1;
 }

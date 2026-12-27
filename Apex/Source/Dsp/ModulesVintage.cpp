@@ -10,7 +10,10 @@ namespace
 using P = ParamSpec;
 
 //==============================================================================
-// VINTAGE COMP: compresor de válvulas con release dependiente del programa y color
+// VINTAGE COMP: compresor de válvulas con release dependiente del programa y color.
+// Detector con hold de medio ciclo de 25 Hz (x 0.707 = nivel RMS de un tono): la ganancia no sigue la onda.
+// Tube Drive calibrado como un equipo real: 20 % ≈ 0.3 % de distorsión a -6 dBFS, 100 % ≈ 5 %.
+// La válvula va con oversampling 4x (sin aliasing).
 class VintageComp : public Module
 {
 public:
@@ -25,8 +28,9 @@ public:
             P::real ("makeup", "Makeup", 0, 18, 0, "dB"),
         };
     }
-    void prepare (double sr, int) override { fs = sr; rms.set (fs, 0.01); for (auto& d : dc) d.set (fs); reset(); }
-    void reset() override { rms.reset(); fastSm.reset(); slowSm.reset(); for (auto& d : dc) d.reset(); }
+    void prepare (double sr, int) override { fs = sr; hold.setSeconds (0.5 / 25.0, fs); for (auto& d : dc) d.set (fs); for (auto& t : tube) t.prepare(); reset(); }
+    void reset() override { hold.reset(); fastSm.reset(); slowSm.reset(); for (auto& d : dc) d.reset(); for (auto& t : tube) t.reset(); }
+    int latency() const override { return Oversampler4x::kLatency; }
     void setParams (const float* v) override
     {
         static const float ratios[4] = { 2, 4, 8, 12 };
@@ -34,23 +38,26 @@ public:
         fastSm.set (fs, v[2] * 0.001, v[3] * 0.001);
         slowSm.set (fs, v[2] * 0.001, v[3] * 0.004);             // segunda etapa, 4 veces más lenta
         drive = v[4] / 100.0f; makeup = dbToGain (v[5]);
+        k = 0.05f * std::pow (16.0f, (drive - 0.2f) / 0.8f);
     }
     void process (float* L, float* R, int n) override
     {
         float maxGr = 0.0f;
-        const float dg = 1.0f + drive * 3.0f;
+        const float kk = k;
+        const bool on = drive > 0.0f;
+        auto curve = [kk] (float x) noexcept { return satTube (x * kk) / kk; };
         for (int i = 0; i < n; ++i)
         {
-            const float lvl = rms.process (std::max (std::fabs (L[i]), std::fabs (R[i])));
-            const float target = compressorGainReduction (gainToDb (lvl), thr, ratio, 10.0f);
+            const float lvl = 0.70710678f * hold.process (std::max (std::fabs (L[i]), std::fabs (R[i])));
+            const float target = compressorGainReduction (gainToDb (lvl + 1.0e-9f), thr, ratio, 10.0f);
             const float gr = 0.6f * fastSm.process (target) + 0.4f * slowSm.process (target);
             maxGr = std::max (maxGr, gr);
             const float g = dbToGain (-gr);
             float* io[2] = { L, R };
             for (int c = 0; c < 2; ++c)
             {
-                float y = io[c][i] * g;
-                if (drive > 0.0f) y = dc[(size_t) c].process (satTube (y * dg) / dg);
+                float y = tube[(size_t) c].process (io[c][i] * g, on, curve);
+                if (on) y = dc[(size_t) c].process (y);
                 io[c][i] = y * makeup;                       // la mezcla la hace el Dry/Wet del módulo
             }
         }
@@ -58,14 +65,16 @@ public:
     }
 private:
     double fs = 48000.0;
-    float thr = -15, ratio = 2, drive = 0.2f, makeup = 1;
-    RmsDetector rms;
+    float thr = -15, ratio = 2, drive = 0.2f, makeup = 1, k = 0.05f;
+    SlidingMax hold;
     GainSmoother fastSm, slowSm;
     std::array<DcBlocker, 2> dc;
+    std::array<Saturator4x, 2> tube;
 };
 
 //==============================================================================
-// VINTAGE EQ: estilo ecualizador pasivo de válvulas (realce y atenuación de graves a la vez)
+// VINTAGE EQ: estilo ecualizador pasivo de válvulas (realce y atenuación de graves a la vez).
+// Tube calibrado como en Vintage Comp (20 % ≈ 0.3 % de distorsión a -6 dBFS) y con oversampling 4x.
 class VintageEq : public Module
 {
 public:
@@ -83,8 +92,9 @@ public:
             P::real ("tube", "Tube", 0, 100, 20, "%", 0),
         };
     }
-    void prepare (double sr, int) override { fs = sr; for (auto& d : dc) d.set (fs); reset(); }
-    void reset() override { for (auto& ch : f) for (auto& x : ch) x.reset(); for (auto& d : dc) d.reset(); }
+    void prepare (double sr, int) override { fs = sr; for (auto& d : dc) d.set (fs); for (auto& t : tubeStage) t.prepare(); reset(); }
+    void reset() override { for (auto& ch : f) for (auto& x : ch) x.reset(); for (auto& d : dc) d.reset(); for (auto& t : tubeStage) t.reset(); }
+    int latency() const override { return Oversampler4x::kLatency; }
     void setParams (const float* v) override
     {
         static const double lfs[4] = { 20, 30, 60, 100 };
@@ -103,17 +113,21 @@ public:
         }
         on = { v[1] != 0.0f, v[2] != 0.0f, v[4] != 0.0f, v[7] != 0.0f };
         tube = v[8] / 100.0f;
+        k = 0.05f * std::pow (16.0f, (tube - 0.2f) / 0.8f);
     }
     void process (float* L, float* R, int n) override
     {
         float* io[2] = { L, R };
-        const float tg = 1.0f + tube * 1.5f;
+        const float kk = k;
+        const bool tubeOn = tube > 0.0f;
+        auto curve = [kk] (float x) noexcept { return satTube (x * kk) / kk; };
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < n; ++i)
             {
                 float x = io[c][i];
-                for (int k = 0; k < 4; ++k) if (on[(size_t) k]) x = f[(size_t) c][(size_t) k].process (x);
-                if (tube > 0.0f) x = dc[(size_t) c].process (satTube (x * tg) / tg);
+                for (int b = 0; b < 4; ++b) if (on[(size_t) b]) x = f[(size_t) c][(size_t) b].process (x);
+                x = tubeStage[(size_t) c].process (x, tubeOn, curve);
+                if (tubeOn) x = dc[(size_t) c].process (x);
                 io[c][i] = x;
             }
     }
@@ -126,14 +140,17 @@ public:
 
 private:
     double fs = 48000.0;
-    float tube = 0.2f;
+    float tube = 0.2f, k = 0.05f;
     std::array<bool, 4> on {};
     std::array<std::array<Svf, 4>, 2> f;
     std::array<DcBlocker, 2> dc;
+    std::array<Saturator4x, 2> tubeStage;
 };
 
 //==============================================================================
-// VINTAGE LIMITER: limitador de válvulas de varias constantes de tiempo
+// VINTAGE LIMITER: limitador de válvulas de varias constantes de tiempo.
+// Detector de picos con hold de medio ciclo de 25 Hz (la ganancia no sigue la onda del bajo).
+// Color calibrado: 30 % ≈ 0.3 % de distorsión a -6 dBFS, 100 % ≈ 3 %, con oversampling 4x.
 class VintageLimiter : public Module
 {
 public:
@@ -147,14 +164,16 @@ public:
             P::real ("out", "Output", -24, 6, 0, "dB"),
         };
     }
-    void prepare (double sr, int) override { fs = sr; det.set (fs, 0.0002, 0.05); for (auto& d : dc) d.set (fs); reset(); }
-    void reset() override { det.reset(); fastSm.reset(); slowSm.reset(); for (auto& d : dc) d.reset(); }
+    void prepare (double sr, int) override { fs = sr; hold.setSeconds (0.5 / 25.0, fs); for (auto& d : dc) d.set (fs); for (auto& t : colour) t.prepare(); reset(); }
+    void reset() override { hold.reset(); fastSm.reset(); slowSm.reset(); for (auto& d : dc) d.reset(); for (auto& t : colour) t.reset(); }
+    int latency() const override { return Oversampler4x::kLatency; }
     void setParams (const float* v) override
     {
         static const double att[6] = { 0.0002, 0.0002, 0.0004, 0.0008, 0.0002, 0.0004 };
         static const double rel[6] = { 0.3, 0.8, 2.0, 5.0, 2.0, 5.0 };
         const int t = std::clamp ((int) v[2], 0, 5);
         input = dbToGain (v[0]); thr = v[1]; out = dbToGain (v[4]); color = v[3] / 100.0f;
+        k = 0.4f * std::pow (3.0f, (color - 0.3f) / 0.7f);
         autoRel = t >= 4;
         fastSm.set (fs, att[t], autoRel ? 0.3 : rel[t]);
         slowSm.set (fs, att[t], rel[t]);
@@ -162,32 +181,37 @@ public:
     void process (float* L, float* R, int n) override
     {
         float maxGr = 0.0f;
-        const float cg = 1.0f + color * 2.0f;
+        const float kk = k;
+        const bool on = color > 0.0f;
+        auto curve = [kk] (float x) noexcept { return satSoft (x * kk) / kk; };
         for (int i = 0; i < n; ++i)
         {
             float l = L[i] * input, r = R[i] * input;
-            const float lvl = det.process (std::max (std::fabs (l), std::fabs (r)));
-            const float target = compressorGainReduction (gainToDb (lvl), thr, 20.0f, 6.0f);
+            const float lvl = hold.process (std::max (std::fabs (l), std::fabs (r)));
+            const float target = compressorGainReduction (gainToDb (lvl + 1.0e-9f), thr, 20.0f, 6.0f);
             const float gr = autoRel ? std::max (fastSm.process (target), 0.5f * slowSm.process (target)) : slowSm.process (target);
             maxGr = std::max (maxGr, gr);
             const float g = dbToGain (-gr);
-            l *= g; r *= g;
-            if (color > 0.0f) { l = dc[0].process (satSoft (l * cg) / cg); r = dc[1].process (satSoft (r * cg) / cg); }
+            l = colour[0].process (l * g, on, curve);
+            r = colour[1].process (r * g, on, curve);
+            if (on) { l = dc[0].process (l); r = dc[1].process (r); }
             L[i] = l * out; R[i] = r * out;
         }
         setMeter (maxGr);
     }
 private:
     double fs = 48000.0;
-    float input = 1, thr = -6, out = 1, color = 0.3f;
+    float input = 1, thr = -6, out = 1, color = 0.3f, k = 0.4f;
     bool autoRel = false;
-    Envelope det;
+    SlidingMax hold;
     GainSmoother fastSm, slowSm;
     std::array<DcBlocker, 2> dc;
+    std::array<Saturator4x, 2> colour;
 };
 
 //==============================================================================
-// VINTAGE TAPE: saturación de cinta (2x), "head bump" en graves y caída de agudos según velocidad
+// VINTAGE TAPE: saturación de cinta (4x), "head bump" en graves y caída de agudos según velocidad.
+// Calibrada como cinta real: Drive 0 dB ≈ 1 % de distorsión a -6 dBFS; +12 dB ya satura fuerte.
 class VintageTape : public Module
 {
 public:
@@ -208,13 +232,13 @@ public:
         reset();
     }
     void reset() override { for (auto& o : os) o.reset(); for (auto& ch : f) for (auto& x : ch) x.reset(); for (auto& d : dc) d.reset(); }
-    int latency() const override { return Oversampler2x::kLatency; }
+    int latency() const override { return Oversampler4x::kLatency; }
     void setParams (const float* v) override
     {
         static const double bumpF[3] = { 45, 70, 110 };
         static const double lpF[3] = { 10000, 16000, 20000 };
         const int sp = std::clamp ((int) v[1], 0, 2);
-        drive = dbToGain (v[0]); bias = v[2] / 100.0f * 0.3f; out_ = dbToGain (v[4]);
+        drive = 0.45f * dbToGain (v[0]); bias = v[2] / 100.0f * 0.3f; out_ = dbToGain (v[4]);
         for (auto& ch : f)
         {
             ch[0].set (Svf::Mode::bell, fs, bumpF[sp], 1.2, v[3]);
@@ -229,10 +253,10 @@ public:
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < n; ++i)
             {
-                float u[2];
-                os[(size_t) c].up (io[c][i] * drive, u[0], u[1]);
+                float u[4];
+                os[(size_t) c].up (io[c][i] * drive, u);
                 for (float& s : u) s = satTape (s + bias) - b0;
-                float y = dc[(size_t) c].process (os[(size_t) c].down (u[0], u[1])) / drive;
+                float y = dc[(size_t) c].process (os[(size_t) c].down (u)) / drive;
                 y = f[(size_t) c][0].process (y);
                 if (lowpassOn) y = f[(size_t) c][1].process (y);
                 io[c][i] = y * out_;
@@ -250,7 +274,7 @@ private:
     double fs = 48000.0;
     float drive = 1, bias = 0, out_ = 1;
     bool lowpassOn = true;
-    std::array<Oversampler2x, 2> os;
+    std::array<Oversampler4x, 2> os;
     std::array<std::array<Svf, 2>, 2> f;
     std::array<DcBlocker, 2> dc;
 };
