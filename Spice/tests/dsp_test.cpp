@@ -75,6 +75,23 @@ int main()
         check (std::fabs (y) < 0.001f, "una entrada constante de 0.5 cae a ~0 en 1 s", y);
     }
 
+    std::printf ("\n4) Anti-aliasing ADAA: la antiderivada de cada curva es correcta\n");
+    for (int ci = 0; ci < (int) Curve::count; ++ci)
+    {
+        const auto c = (Curve) ci;
+        double worst = 0.0;
+        for (double x = -40.0; x <= 40.0; x += 0.01)
+        {
+            const double h = 1.0e-4;
+            const double deriv = (antiderivative (c, x + h) - antiderivative (c, x - h)) / (2.0 * h);
+            worst = std::max (worst, std::fabs (deriv - (double) shape (c, (float) x)));
+        }
+        check (worst < 1.0e-3, std::string (curveName (ci)) + ": derivada de la antiderivada = curva", worst);
+        // con muestras casi iguales tiene que dar la curva (sin ruido numerico)
+        const float a = shapeAdaa (c, 0.7f, 0.7f + 1.0e-6f), b = shape (c, 0.7f);
+        check (std::fabs (a - b) < 1.0e-4f, std::string (curveName (ci)) + ": ADAA estable con muestras iguales", std::fabs (a - b));
+    }
+
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");
     return failures == 0 ? 0 : 1;
 }

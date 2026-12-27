@@ -87,6 +87,12 @@ private:
     std::array<float, kUnmaskSlots> unmaskGain {};             // dB actuales (<= 0)
 
     float grDb = 0.0f, detEnv = 0.0f;
+    SlidingMax detHold, limHold;                               // hold de medio ciclo de la nota más grave
+    std::array<IirOversampler2x<kWarmthCoefs>, 2> warmthOs;    // warmth a 2x (sin aliasing, sin latencia)
+    float warmthFade = 0.0f, warmthFadeStep = 0.004f;
+    float detHoldHz = -1.0f;
+    int limHoldLeft = 0, limHoldLen = 1200;
+
     float gainSmoothed = 1.0f;
     std::atomic<float> grMeter { 0.0f }, limMeter { 0.0f };
 
@@ -96,7 +102,8 @@ private:
 
     // Limitador con lookahead (latencia fija para que no cambie al activarlo)
     int lookahead = 0;
-    std::vector<float> delayL, delayR, targetRing, boxRing;
+    std::vector<float> delayL, delayR, boxRing;
+    SlidingMax windowMin;
     int ringPos = 0;
     double boxSum = 0.0;
     float limGain = 1.0f, limRelease = 0.0f;

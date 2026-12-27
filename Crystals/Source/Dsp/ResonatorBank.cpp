@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 namespace crystals
 {
@@ -34,9 +35,14 @@ namespace
         return 0.12 + peak (700.0, 1.0) + peak (1220.0, 0.7) + peak (2600.0, 0.3);
     }
 
-    // La cuerda (Karplus-Strong) usa un pasabajos de un polo en el lazo: retardo propio a frecuencias bajas
-    constexpr double kCombDamp = 0.5;
-    constexpr double kCombLpDelay = (1.0 - kCombDamp) / kCombDamp;
+    // La cuerda (Karplus-Strong) usa un pasabajos de un polo en el lazo (los agudos se apagan antes).
+    // Su corte es ~5.3 kHz (como siempre) pero nunca menos de 12 veces la nota: en las notas agudas
+    // un corte fijo se comía la fundamental y la cuerda casi no sonaba.
+    inline double combDampFor (double f0, double sampleRate) noexcept
+    {
+        const double fc = std::min (0.45 * sampleRate, std::max (5300.0, 12.0 * f0));
+        return 1.0 - std::exp (-2.0 * kPi * fc / sampleRate);
+    }
 }
 
 ResonatorBank::ResonatorBank()
@@ -85,6 +91,8 @@ void ResonatorBank::clearVoice (Voice& v) noexcept
         std::fill (c.buf.begin(), c.buf.end(), 0.0f);
         c.pos = 0;
         c.lp = 0.0;
+        c.apX1 = c.apY1 = 0.0;
+        c.hpX1 = c.hpY1 = 0.0;
     }
 }
 
@@ -101,6 +109,7 @@ void ResonatorBank::reset()
     }
 
     currentType = std::clamp (target.type, 0, (int) ResonanceType::count - 1);
+    typeFadeLeft = 0;
     firstChunk = true;
 }
 
@@ -318,29 +327,53 @@ void ResonatorBank::processChunk (const float* const* in, float* const* out, int
 
             if (type == (int) ResonanceType::string)
             {
-                // ---- Cuerda: línea de retardo de un periodo, con pérdida por periodo según el decay
+                // ---- Cuerda: línea de retardo de un periodo, con pérdida por periodo según el decay.
+                // Afinación exacta en todas las notas: el retardo total del lazo (línea entera + pasa todo
+                // de Thiran para la fracción + retardo de fase del pasabajos) se calcula a la frecuencia de
+                // la nota. Antes se usaba el retardo del pasabajos en graves y las notas agudas quedaban
+                // hasta ~85 centésimas abajo. El decay también se corrige por lo que atenúa el pasabajos.
                 Comb& cb = v.comb[(std::size_t) c];
                 const int size = (int) cb.buf.size();
-                const double period = sampleRate / std::min (freq, nyquistLimit);
-                const double d = std::clamp (period - kCombLpDelay, 1.0, (double) size - 3.0);
-                const double fb = std::pow (10.0, -3.0 / (std::min (freq, nyquistLimit) * decay));
-                const int di = (int) d;
-                const double frac = d - di;
-                double lp = cb.lp;
+                const double f = std::min (freq, nyquistLimit);
+                const double w = 2.0 * kPi * f / sampleRate;
+                const double damp = combDampFor (f, sampleRate);
+                const double b = 1.0 - damp;
+                const double lpDelay = std::atan2 (b * std::sin (w), 1.0 - b * std::cos (w)) / w;
+                const double lpMag = damp / std::sqrt (1.0 - 2.0 * b * std::cos (w) + b * b);
+                // Pasa altos suave dentro del lazo (f/8): sin él, la "nota 0 Hz" del lazo (DC) quedaba
+                // sonando mucho más que la nota. Su adelanto de fase también entra en la afinación.
+                const double R = std::exp (-2.0 * kPi * std::max (5.0, f / 8.0) / sampleRate);
+                const std::complex<double> zi = std::polar (1.0, -w);
+                const std::complex<double> hpH = (1.0 - zi) / (1.0 - R * zi);
+                const double hpDelay = -std::arg (hpH) / w;
+                const double loopMag = lpMag * std::abs (hpH);
+                const double rest = sampleRate / f - lpDelay - hpDelay;       // línea + pasa todo
+                const int di = std::clamp ((int) std::floor (rest - 0.5), 1, size - 3);
+                const double frac = std::clamp (rest - di, 0.05, 1.95);      // ~[0.5, 1.5): pasa todo estable
+                const double th = 0.5 * w * (1.0 - frac);
+                const double eta = std::sin (th) / std::sin (w - th);          // retardo de fase exacto a la frecuencia
+                const double fb = std::min (0.99999, std::pow (10.0, -3.0 / (f * decay)) / loopMag);
+                const double inGain = 1.0 - fb * loopMag;                      // ganancia 1 en la nota
+                double lp = cb.lp, apX1 = cb.apX1, apY1 = cb.apY1, hpX1 = cb.hpX1, hpY1 = cb.hpY1;
                 int pos = cb.pos;
 
                 for (int i = 0; i < n; ++i)
                 {
                     int r0 = pos - di;     if (r0 < 0) r0 += size;
-                    int r1 = r0 - 1;       if (r1 < 0) r1 += size;
-                    const double yd = (1.0 - frac) * cb.buf[(std::size_t) r0] + frac * cb.buf[(std::size_t) r1];
-                    lp += kCombDamp * (yd - lp);
-                    const double y = (1.0 - fb) * (double) x[i] + fb * lp;
+                    const double xd = cb.buf[(std::size_t) r0];
+                    const double yd = eta * xd + apX1 - eta * apY1;
+                    apX1 = xd; apY1 = yd;
+                    lp += damp * (yd - lp);
+                    const double hp = lp - hpX1 + R * hpY1;
+                    hpX1 = lp; hpY1 = hp;
+                    const double y = inGain * (double) x[i] + fb * hp;
                     cb.buf[(std::size_t) pos] = (float) y;
                     pos = pos + 1 == size ? 0 : pos + 1;
                     vbuf[(std::size_t) i] = y;
                 }
                 cb.lp = lp;
+                cb.apX1 = apX1; cb.apY1 = apY1;
+                cb.hpX1 = hpX1; cb.hpY1 = hpY1;
                 cb.pos = pos;
             }
             else
@@ -400,17 +433,28 @@ void ResonatorBank::processChunk (const float* const* in, float* const* out, int
         voiceActive[(std::size_t) vi].store (targetGain > 0.0 ? 1.0f : 0.0f, std::memory_order_relaxed);
     }
 
-    // ---------------------------------------------------------------- 3. Cambio de tipo (fundido)
+    // ---------------------------------------------------------------- 3. Cambio de tipo (fundido de ~10 ms)
     if (switching)
     {
+        const int total = std::max (1, (int) (0.010 * sampleRate));
+        if (typeFadeLeft <= 0)
+            typeFadeLeft = total;
+
         for (int c = 0; c < numChannels; ++c)
             for (int i = 0; i < n; ++i)
-                acc[c][(std::size_t) i] *= 1.0 - (double) (i + 1) * invN;
+                acc[c][(std::size_t) i] *= std::max (0.0, (double) (typeFadeLeft - i - 1) / (double) total);
 
-        currentType = requestedType;
-        for (auto& v : voices)
-            clearVoice (v);
+        typeFadeLeft -= n;
+        if (typeFadeLeft <= 0)
+        {
+            typeFadeLeft = 0;
+            currentType = requestedType;
+            for (auto& v : voices)
+                clearVoice (v);
+        }
     }
+    else
+        typeFadeLeft = 0;
 
     // ---------------------------------------------------------------- 4. Salida
     bool healthy = true;

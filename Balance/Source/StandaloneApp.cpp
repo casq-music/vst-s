@@ -127,7 +127,7 @@ private:
                                           .withMessage ("Balance corrects your headphones outside of Ableton, so the correction is never part of an export.\n\n"
             "1. Install a virtual audio cable (for example VB-Audio Virtual Cable, free).\n"
             "2. In Ableton: Preferences > Audio > Audio Output Device = the virtual cable.\n"
-            "3. Here, in the Audio button (top right): Input = the virtual cable, Output = your headphones / interface.\n"
+            "3. Here, in the gear button (top right): Input = the virtual cable, Output = your headphones / interface.\n"
             "   Use the same driver type and sample rate in both (ASIO if your interface has it, otherwise Windows Audio).\n\n"
             "Leave Balance open while you mix. Your settings are remembered.")
                                           .withButton ("Open audio settings")

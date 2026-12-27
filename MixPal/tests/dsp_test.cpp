@@ -606,6 +606,33 @@ int main()
         check (ref.integratedLufs < -10.0f && ref.integratedLufs > -40.0f, "loudness medido (" + std::to_string (ref.integratedLufs) + " LUFS)");
     }
 
+    std::printf ("\nCalidad: el compresor y el limitador no deforman los graves\n");
+    {
+        auto bassDist = [] (ChainSettings s)
+        {
+            TrackChain c; c.prepare (SR); c.setSettings (s);
+            std::array<UnmaskInput, kUnmaskSlots> none {};
+            const int n = (int) (SR * 3);
+            std::vector<float> l ((size_t) n), r ((size_t) n);
+            for (int i = 0; i < n; ++i) l[(size_t) i] = r[(size_t) i] = (float) (0.6 * std::sin (2 * M_PI * 40 * i / SR));
+            for (int pos = 0; pos < n; pos += 256) c.process (l.data() + pos, r.data() + pos, std::min (256, n - pos), none);
+            auto g = [&] (double f)
+            {
+                double re = 0, im = 0; const int from = (int) (SR * 1.5);
+                for (int i = from; i < n; ++i) { const double w = 0.5 - 0.5 * std::cos (2 * M_PI * (i - from) / (n - from - 1)); re += l[(size_t) i] * w * std::cos (2 * M_PI * f * i / SR); im += l[(size_t) i] * w * std::sin (2 * M_PI * f * i / SR); }
+                return std::sqrt (re * re + im * im);
+            };
+            double h = 0; for (int k = 2; k <= 10; ++k) { const double v = g (40.0 * k); h += v * v; }
+            return 20.0 * std::log10 (std::sqrt (h) / g (40.0) + 1e-20);
+        };
+        ChainSettings comp; comp.compOn = true; comp.threshold = -30; comp.ratio = 4; comp.attackMs = 1; comp.releaseMs = 30;
+        const double dc = bassDist (comp);
+        check (dc < -80.0, "compresor rapido en un bajo de 40 Hz: distorsion " + std::to_string (dc) + " dB");
+        ChainSettings lim; lim.masterMode = true; lim.limiterOn = true; lim.limiterDriveDb = 6; lim.ceilingDb = -1;
+        const double dl = bassDist (lim);
+        check (dl < -80.0, "limitador +6 dB en un bajo de 40 Hz: distorsion " + std::to_string (dl) + " dB");
+    }
+
     std::printf ("\n%s (%d fallas)\n", failures == 0 ? "TODO OK" : "HAY FALLAS", failures);
     return failures == 0 ? 0 : 1;
 }

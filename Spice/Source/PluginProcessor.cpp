@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr int kOversamplingPower = 2;      // 2^2 = 4x
+    constexpr int kOversamplingPower = 3;      // 2^3 = 8x (+ ADAA: aliasing muy bajo aun con mucho Drive)
     constexpr int kToneUpdateInterval = 16;    // muestras entre recalculos de los filtros de tono
 }
 
@@ -116,6 +116,8 @@ void SpiceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     currentCurve = previousCurve = (spice::Curve) (int) typeParam->load();
     curveFadeLength = juce::jmax (1, (int) (osRate * 0.02));
+    adaaPrev = { 0.0f, 0.0f };
+    dryPrev = { 0.0f, 0.0f };
     curveFadeLeft = 0;
 
     inputLevel.store (0.0f);
@@ -185,10 +187,17 @@ void SpiceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
-            const float dry = os.getSample (ch, i);
-            float wet = spice::shape (currentCurve, dry * drive);
+            const float x = os.getSample (ch, i) * drive;
+            float& xp = adaaPrev[(size_t) ch];
+            const float dryIn = os.getSample (ch, i);
+            float& dp = dryPrev[(size_t) ch];
+            const float dry = 0.5f * (dryIn + dp);          // mismo medio paso que el ADAA: quedan alineadas
+            dp = dryIn;
+
+            float wet = spice::shapeAdaa (currentCurve, x, xp);
             if (fade > 0.0f)
-                wet = wet * (1.0f - fade) + spice::shape (previousCurve, dry * drive) * fade;
+                wet = wet * (1.0f - fade) + spice::shapeAdaa (previousCurve, x, xp) * fade;
+            xp = x;
 
             os.setSample (ch, i, (dry * (1.0f - mix) + wet * mix) * out);
         }

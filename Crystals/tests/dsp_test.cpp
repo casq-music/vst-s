@@ -434,6 +434,34 @@ int main()
         }
     }
 
+    std::printf ("\n10. Cuerda (String) afinada en todo el rango\n");
+    {
+        const double sr = 48000.0;
+        double worst = 0.0;
+        for (int note = 36; note <= 104; note += 4)
+        {
+            ResonatorBank b; b.prepare (sr);
+            BankParams p; p.noteMask = (std::uint16_t) (1u << (note % 12)); p.lowNote = note; p.highNote = note;
+            p.decaySeconds = 2.0f; p.type = (int) ResonanceType::string; b.setParams (p);
+            const int n = (int) sr;
+            std::vector<float> in ((size_t) n, 0.0f), out ((size_t) n, 0.0f);
+            std::mt19937 g (5); std::uniform_real_distribution<float> u (-0.1f, 0.1f);
+            for (int i = 0; i < (int) (sr * 0.05); ++i) in[(size_t) i] = u (g);
+            const float* ip[1] = { in.data() }; float* op[1] = { out.data() };
+            b.process (ip, op, 1, n);
+            const double f0 = 440.0 * std::pow (2.0, (note - 69) / 12.0);
+            double best = 0, bf = f0;
+            for (double f = f0 * 0.97; f <= f0 * 1.03; f += f0 * 0.0002)
+            {
+                double re = 0, im = 0;
+                for (int i = (int) (sr * 0.2); i < n; ++i) { re += out[(size_t) i] * std::cos (2 * kPi * f * i / sr); im += out[(size_t) i] * std::sin (2 * kPi * f * i / sr); }
+                if (re * re + im * im > best) { best = re * re + im * im; bf = f; }
+            }
+            worst = std::max (worst, std::fabs (1200.0 * std::log2 (bf / f0)));
+        }
+        check (worst < 3.0, "peor desafinacion de la cuerda (C2..G#7)", worst, "cents");
+    }
+
     std::printf ("\n%s\n", failures == 0 ? "TODO OK" : "HAY FALLAS");
     return failures == 0 ? 0 : 1;
 }

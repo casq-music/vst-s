@@ -10,7 +10,7 @@
 #include "Dsp/Shapers.h"
 #include "PresetManager.h"
 
-// Spice: saturación con 6 curvas, oversampling 4x (menos aliasing), mezcla en paralelo y tono.
+// Spice: saturación con 6 curvas, oversampling 8x + ADAA (aliasing muy bajo), mezcla en paralelo y tono.
 //
 //   entrada -> [x4] -> drive -> curva -> mezcla con la señal limpia -> salida -> [/4] -> quitar DC -> tono
 class SpiceProcessor : public juce::AudioProcessor
@@ -66,6 +66,7 @@ private:
 
     // Suavizadores (a la frecuencia sobremuestreada)
     juce::SmoothedValue<float> driveGain, outputGain, mixAmount;
+    std::array<float, 2> adaaPrev {}, dryPrev {};
     // Suavizadores del tono (a la frecuencia normal, en dB)
     juce::SmoothedValue<float> lowDb, highDb;
 

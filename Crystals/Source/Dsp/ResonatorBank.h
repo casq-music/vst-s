@@ -30,7 +30,7 @@ constexpr int kMinNote   = 24;                          // C1  (~32.7 Hz)
 constexpr int kMaxNote   = 108;                         // C8  (~4186 Hz)
 constexpr int kNumVoices = kMaxNote - kMinNote + 1;     // una voz por nota MIDI
 constexpr int kMaxChannels = 2;
-constexpr int kChunkSize = 256;                         // los coeficientes se recalculan cada 256 muestras
+constexpr int kChunkSize = 64;                          // los coeficientes se recalculan cada 64 muestras (~1.3 ms: glide y drift sin escalones)
 constexpr int kMaxPartials = 8;
 
 enum class ResonanceType { glass = 0, saw, square, bell, string, sub, vowel, count };
@@ -84,6 +84,8 @@ private:
         std::vector<float> buf;
         int pos = 0;
         double lp = 0.0;
+        double apX1 = 0.0, apY1 = 0.0;   // pasa todo de la fracción de retardo
+        double hpX1 = 0.0, hpY1 = 0.0;   // quita DC dentro del lazo
     };
 
     struct Voice
@@ -105,6 +107,7 @@ private:
     double sampleRate = 44100.0;
     BankParams target;
     int currentType = 0;
+    int typeFadeLeft = 0;
 
     // Valores suavizados (siguen a 'target' sin saltos)
     double curLogDecay = 0.0;

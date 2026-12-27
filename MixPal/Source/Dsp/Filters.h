@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <vector>
 
 namespace mixpal
 {
@@ -41,6 +42,101 @@ inline int bandForFrequency (float hz)
     }
     return best;
 }
+
+// Máximo de una ventana deslizante (cola monótona, O(1) por muestra). Detector "con hold": si la
+// ventana cubre medio ciclo de la nota más grave, un tono constante da un nivel quieto y la ganancia
+// del compresor/limitador no sigue la forma de la onda (eso distorsiona los graves).
+struct SlidingMax
+{
+    void set (int windowSamples)
+    {
+        w = std::max (1, windowSamples);
+        val.assign ((size_t) w + 1, 0.0f);
+        idx.assign ((size_t) w + 1, 0);
+        reset();
+    }
+    void reset() noexcept { head = tail = 0; t = 0; }
+    float process (float x) noexcept
+    {
+        const int cap = w + 1;
+        while (tail != head && val[(size_t) ((tail + cap - 1) % cap)] <= x)
+            tail = (tail + cap - 1) % cap;
+        val[(size_t) tail] = x; idx[(size_t) tail] = t;
+        tail = (tail + 1) % cap;
+        while (idx[(size_t) head] <= t - w)
+            head = (head + 1) % cap;
+        ++t;
+        return val[(size_t) head];
+    }
+    int w = 1, head = 0, tail = 0;
+    long long t = 0;
+    std::vector<float> val;
+    std::vector<long long> idx;
+};
+
+// Halfband IIR polifásico (allpass, estilo hiir de Laurent de Soras): oversampling 2x con latencia
+// de ~1-2 muestras. La fase no es lineal cerca de Nyquist, pero no hay retardo (sirve para pistas).
+template <int NC>
+struct IirHalfband
+{
+    std::array<double, NC> c {};
+    IirHalfband (double transition)
+    {
+        const double pi = 3.14159265358979323846;
+        double k = std::tan ((1.0 - transition * 2.0) * pi / 4.0); k *= k;
+        const double kk = std::pow (1.0 - k * k, 0.25);
+        const double e = 0.5 * (1.0 - kk) / (1.0 + kk);
+        const double e2 = e * e, e4 = e2 * e2;
+        const double q = e * (1.0 + e4 * (2.0 + e4 * (15.0 + 150.0 * e4)));
+        const int order = NC * 2 + 1;
+        for (int idx = 0; idx < NC; ++idx)
+        {
+            const int cc = idx + 1;
+            double num = 0.0; { int i = 0, j = 1; double t; do { t = std::pow (q, i * (i + 1)) * std::sin ((i * 2 + 1) * cc * pi / order) * j; num += t; j = -j; ++i; } while (std::fabs (t) > 1e-100 && i < 100); }
+            double den = 0.0; { int i = 1, j = -1; double t; do { t = std::pow (q, i * i) * std::cos (i * 2 * cc * pi / order) * j; den += t; j = -j; ++i; } while (std::fabs (t) > 1e-100 && i < 100); }
+            const double ww = num * std::pow (q, 0.25) / (den + 0.5);
+            const double w2 = ww * ww;
+            const double x = std::sqrt ((1.0 - w2 * k) * (1.0 - w2 / k)) / (1.0 + w2);
+            c[(size_t) idx] = (1.0 - x) / (1.0 + x);
+        }
+    }
+};
+template <int NC>
+struct IirStages
+{
+    std::array<double, NC> x {}, y {};
+    void reset() { x.fill (0); y.fill (0); }
+    inline void run (const std::array<double, NC>& c, double& s0, double& s1) noexcept
+    {
+        int i = 0;
+        for (; i + 1 < NC; i += 2)
+        {
+            const double t0 = x[(size_t) i], t1 = x[(size_t) i + 1];
+            x[(size_t) i] = s0; x[(size_t) i + 1] = s1;
+            s0 = (s0 - y[(size_t) i]) * c[(size_t) i] + t0;
+            s1 = (s1 - y[(size_t) i + 1]) * c[(size_t) i + 1] + t1;
+            y[(size_t) i] = s0; y[(size_t) i + 1] = s1;
+        }
+        if (i < NC)
+        {
+            const double t0 = x[(size_t) i]; x[(size_t) i] = s0;
+            s0 = (s0 - y[(size_t) i]) * c[(size_t) i] + t0; y[(size_t) i] = s0;
+        }
+    }
+};
+template <int NC>
+struct IirOversampler2x
+{
+    std::array<double, NC> coef {};
+    IirStages<NC> up, down;
+    void setDesign (const IirHalfband<NC>& d) noexcept { coef = d.c; }
+    void reset() { up.reset(); down.reset(); }
+    inline void upsample (float in, float& o0, float& o1) noexcept { double e = in, o = in; up.run (coef, e, o); o0 = (float) e; o1 = (float) o; }
+    inline float downsample (float i0, float i1) noexcept { double s0 = i1, s1 = i0; down.run (coef, s0, s1); return (float) (0.5 * (s0 + s1)); }
+};
+
+// MixPal usa 8 coeficientes y transición 0.04: plano hasta ~20 kHz, imágenes a -120 dB.
+constexpr int kWarmthCoefs = 8;
 
 inline float toDb (float power) noexcept { return 10.0f * std::log10 (std::max (power, 1e-20f)); }
 inline float fromDb (float db) noexcept { return std::pow (10.0f, db / 10.0f); }

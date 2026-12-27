@@ -18,7 +18,10 @@ void TrackChain::prepare (double sampleRate)
     lookahead = std::max (1, (int) std::lround (0.0015 * sr));
     delayL.assign ((size_t) lookahead + 1, 0.0f);
     delayR.assign ((size_t) lookahead + 1, 0.0f);
-    targetRing.assign ((size_t) lookahead + 1, 1.0f);
+    windowMin.set (lookahead + 1);
+    limHold.set (1);
+    limHoldLen = (int) std::lround (0.025 * sr);
+    warmthFadeStep = (float) (1.0 / (0.005 * sr));
     boxRing.assign ((size_t) lookahead + 1, 1.0f);
     limRelease = (float) std::exp (-1.0 / (0.08 * sr));
     lastMonoHz = -1.0f;
@@ -36,7 +39,13 @@ void TrackChain::reset()
     for (auto& f : sideHpf) f.reset();
     std::fill (delayL.begin(), delayL.end(), 0.0f);
     std::fill (delayR.begin(), delayR.end(), 0.0f);
-    std::fill (targetRing.begin(), targetRing.end(), 1.0f);
+    windowMin.reset();
+    limHoldLeft = 0;
+    static const IirHalfband<kWarmthCoefs> warmthDesign { 0.04 };
+    warmthFade = settings.warmth > 0.001f ? 1.0f : 0.0f;
+    for (auto& o : warmthOs) { o.setDesign (warmthDesign); o.reset(); }
+    detHold.reset();
+
     std::fill (boxRing.begin(), boxRing.end(), 1.0f);
     boxSum = (double) boxRing.size();
     ringPos = 0;
@@ -101,18 +110,26 @@ void TrackChain::processLimiter (float& l, float& r) noexcept
     const float peak = std::max (std::abs (l), std::abs (r));
     const float target = peak > ceiling ? ceiling / peak : 1.0f;
 
-    const int n = (int) targetRing.size();
-    targetRing[(size_t) ringPos] = target;
+    const int n = (int) boxRing.size();
 
-    // Mínimo de la ventana (lo que viene) y liberación suave
-    float windowMin = 1.0f;
-    for (float t : targetRing)
-        windowMin = std::min (windowMin, t);
-    limGain = std::min (windowMin, windowMin + (limGain - windowMin) * limRelease);
+    // Hold: entre los picos de una misma onda de bajo la ganancia no se suelta (si no, la deforma);
+    // recién ~25 ms después del último pico empieza la liberación suave
+    if (target <= limGain * 1.02f)
+    {
+        limGain = std::min (limGain, target);
+        limHoldLeft = limHoldLen;
+    }
+    else if (limHoldLeft > 0)
+        --limHoldLeft;
+    else
+        limGain = std::min (target, target + (limGain - target) * limRelease);
+
+    // Mínimo de la ventana (lo que viene): máximo de (1 - ganancia), O(1)
+    const float wMin = 1.0f - windowMin.process (1.0f - limGain);
 
     // Promedio móvil: el ataque queda suave y la ganancia en el pico nunca supera la necesaria
-    boxSum += (double) limGain - (double) boxRing[(size_t) ringPos];
-    boxRing[(size_t) ringPos] = limGain;
+    boxSum += (double) wMin - (double) boxRing[(size_t) ringPos];
+    boxRing[(size_t) ringPos] = wMin;
     const float g = (float) (boxSum / n);
 
     // Escribe la muestra nueva y saca la de hace "lookahead" muestras
@@ -156,39 +173,43 @@ void TrackChain::process (float* left, float* right, int numSamples,
         return;
     }
 
-    // ---- Bandas dinámicas (se calculan una vez por bloque con la envolvente de la otra pista)
-    const float blockSeconds = (float) numSamples / (float) sr;
-    for (int k = 0; k < kUnmaskSlots; ++k)
+    // ---- Bandas dinámicas: se actualizan cada 32 muestras (~0.7 ms) con la envolvente de la otra pista,
+    // así la banda baja y sube suave aunque el bloque del host sea grande (sin "escalones")
+    constexpr int kUnmaskStep = 32;
+    auto updateUnmask = [this, &unmask] (float seconds) noexcept
     {
-        const auto& u = unmask[(size_t) k];
-        float target = 0.0f;
-        if (u.on && u.keyRefDb > -90.0f)
+        for (int k = 0; k < kUnmaskSlots; ++k)
         {
-            // Actividad 0..1 de la otra pista en esa zona (relativa a su propio máximo reciente)
-            const float activity = std::clamp ((u.keyDb - (u.keyRefDb - 18.0f)) / 12.0f, 0.0f, 1.0f);
-            target = -u.depthDb * activity;
-        }
-        // Baja rápido (5 ms) y vuelve suave (120 ms)
-        const float tc = target < unmaskGain[(size_t) k] ? 0.005f : 0.12f;
-        const float a = 1.0f - std::exp (-blockSeconds / tc);
-        unmaskGain[(size_t) k] += (target - unmaskGain[(size_t) k]) * a;
-        unmaskMeter[(size_t) k].store (unmaskGain[(size_t) k], std::memory_order_relaxed);
-
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            if (! u.on || unmaskGain[(size_t) k] > -0.01f)
-                unmaskFilters[(size_t) ch][(size_t) k].setIdentity();
-            else
+            const auto& u = unmask[(size_t) k];
+            float target = 0.0f;
+            if (u.on && u.keyRefDb > -90.0f)
             {
-                // Mantiene el estado interno para no producir clics
-                auto& f = unmaskFilters[(size_t) ch][(size_t) k];
-                const double z1 = f.z1, z2 = f.z2;
-                f.set (Biquad::Type::Peak, sr, u.freq, u.q, unmaskGain[(size_t) k]);
-                f.z1 = z1;
-                f.z2 = z2;
+                // Actividad 0..1 de la otra pista en esa zona (relativa a su propio máximo reciente)
+                const float activity = std::clamp ((u.keyDb - (u.keyRefDb - 18.0f)) / 12.0f, 0.0f, 1.0f);
+                target = -u.depthDb * activity;
+            }
+            // Baja rápido (5 ms) y vuelve suave (120 ms)
+            const float tc = target < unmaskGain[(size_t) k] ? 0.005f : 0.12f;
+            const float a = 1.0f - std::exp (-seconds / tc);
+            unmaskGain[(size_t) k] += (target - unmaskGain[(size_t) k]) * a;
+            unmaskMeter[(size_t) k].store (unmaskGain[(size_t) k], std::memory_order_relaxed);
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                if (! u.on || unmaskGain[(size_t) k] > -0.01f)
+                    unmaskFilters[(size_t) ch][(size_t) k].setIdentity();
+                else
+                {
+                    // Mantiene el estado interno para no producir clics
+                    auto& f = unmaskFilters[(size_t) ch][(size_t) k];
+                    const double z1 = f.z1, z2 = f.z2;
+                    f.set (Biquad::Type::Peak, sr, u.freq, u.q, unmaskGain[(size_t) k]);
+                    f.z1 = z1;
+                    f.z2 = z2;
+                }
             }
         }
-    }
+    };
 
     // ---- Compresor (estéreo enlazado, rodilla suave de 6 dB)
     const float attackCoef = std::exp (-1.0f / (std::max (0.1f, settings.attackMs) * 0.001f * (float) sr));
@@ -196,6 +217,13 @@ void TrackChain::process (float* left, float* right, int numSamples,
     const float ratio = std::max (1.0f, settings.ratio);
     const float knee = 6.0f;
     const float detRelease = std::exp (-1.0f / (0.01f * (float) sr));
+    // Hold del detector: medio ciclo de la nota más grave que deja pasar la pista (25 Hz o su HPF)
+    const float lowestHz = settings.hpfOn ? std::max (25.0f, settings.hpfFreq) : 25.0f;
+    if (lowestHz != detHoldHz)
+    {
+        detHoldHz = lowestHz;
+        detHold.set ((int) std::ceil (0.5 / lowestHz * sr));
+    }
     const float makeup = dbToGain (settings.compOn ? settings.makeupDb : 0.0f);
     float grPeak = 0.0f;
 
@@ -214,6 +242,9 @@ void TrackChain::process (float* left, float* right, int numSamples,
 
     for (int i = 0; i < numSamples; ++i)
     {
+        if (i % kUnmaskStep == 0)
+            updateUnmask ((float) std::min (kUnmaskStep, numSamples - i) / (float) sr);
+
         float l = left[i], r = right[i];
 
         if (settings.hpfOn)
@@ -237,8 +268,8 @@ void TrackChain::process (float* left, float* right, int numSamples,
 
         if (settings.compOn)
         {
-            // Detector de picos con caída de 10 ms (sigue el nivel del golpe, no muestras sueltas)
-            detEnv = std::max (std::max (std::abs (l), std::abs (r)), detEnv * detRelease);
+            // Detector de picos con hold de medio ciclo y caída de 10 ms (sigue el golpe, no la onda)
+            detEnv = std::max (detHold.process (std::max (std::abs (l), std::abs (r))), detEnv * detRelease);
             const float x = detEnv;
             const float xDb = 20.0f * std::log10 (std::max (x, 1e-9f));
             const float over = xDb - settings.threshold;
@@ -255,10 +286,25 @@ void TrackChain::process (float* left, float* right, int numSamples,
             grPeak = std::max (grPeak, grDb);
         }
 
-        if (w > 0.001f)
+        // Warmth a 2x (IIR de media banda: sin aliasing y casi sin retardo). Con Warmth en 0 la señal
+        // sale directa (idéntica); al prenderlo/apagarlo se funde en 5 ms entre los dos caminos (sin clic).
         {
-            l = (1.0f - w) * l + w * std::tanh (drive * l) / drive;
-            r = (1.0f - w) * r + w * std::tanh (drive * r) / drive;
+            float u[2][2];
+            warmthOs[0].upsample (l, u[0][0], u[0][1]);
+            warmthOs[1].upsample (r, u[1][0], u[1][1]);
+            if (w > 0.001f)
+                for (auto& ch : u)
+                    for (float& x : ch)
+                        x = (1.0f - w) * x + w * std::tanh (drive * x) / drive;
+            const float wl = warmthOs[0].downsample (u[0][0], u[0][1]);
+            const float wr = warmthOs[1].downsample (u[1][0], u[1][1]);
+            const float target = w > 0.001f ? 1.0f : 0.0f;
+            warmthFade += std::clamp (target - warmthFade, -warmthFadeStep, warmthFadeStep);
+            if (warmthFade > 0.0f)
+            {
+                l += (wl - l) * warmthFade;
+                r += (wr - r) * warmthFade;
+            }
         }
 
         if (settings.widthOn)

@@ -57,6 +57,64 @@ inline float shape (Curve c, float x) noexcept
     }
 }
 
+// Antiderivada de cada curva (en double: se restan valores parecidos y float no alcanza).
+// Sirve para el anti-aliasing ADAA de abajo.
+inline double logCosh (double x) noexcept
+{
+    const double a = std::fabs (x);
+    return a + std::log1p (std::exp (-2.0 * a)) - 0.69314718055994531;
+}
+
+inline double antiderivative (Curve c, double x) noexcept
+{
+    switch (c)
+    {
+        case Curve::soft: return logCosh (x);
+
+        case Curve::hard:
+        {
+            const double knee = 0.9, a = std::fabs (x);
+            if (a <= knee) return 0.5 * x * x;
+            const double w = 1.0 - knee;
+            return 0.5 * knee * knee + knee * (a - knee) + w * w * logCosh ((a - knee) / w);
+        }
+
+        case Curve::tube:
+        {
+            const double b = 0.25, tb = std::tanh (b);
+            return (logCosh (x + b) - logCosh (b) - tb * x) / (1.0 - tb * tb);
+        }
+
+        case Curve::tape:
+        {
+            const double k = 1.5707963267948966, c = 0.63661977236758134;
+            return c * (x * std::atan (k * x) - std::log1p (k * k * x * x) / (2.0 * k));
+        }
+
+        case Curve::fuzz:
+            return x >= 0.0 ? x + std::exp (-x) - 1.0
+                            : -(x - std::exp (1.5 * x) / 1.5) / 1.5 - 1.0 / 2.25;
+
+        case Curve::fold:
+            return 1.0 - std::cos (x);
+
+        default:
+            return 0.5 * x * x;
+    }
+}
+
+// Anti-aliasing ADAA de 1er orden (antiderivada): en vez de evaluar la curva en cada muestra, se usa
+// el promedio exacto de la curva entre la muestra anterior y la actual. Corta gran parte del aliasing
+// que el oversampling no alcanza a quitar (sobre todo con mucho Drive, Hard y Fold).
+// Atrasa media muestra: la señal limpia de la mezcla se promedia igual para que queden alineadas.
+inline float shapeAdaa (Curve c, float x, float xPrev) noexcept
+{
+    const double d = (double) x - (double) xPrev;
+    if (std::fabs (d) < 1.0e-5)
+        return shape (c, 0.5f * (x + xPrev));
+    return (float) ((antiderivative (c, x) - antiderivative (c, xPrev)) / d);
+}
+
 // La curva "Tube" y "Fuzz" generan componente continua (DC): conviene quitarla después
 inline bool curveMakesDc (Curve c) noexcept { return c == Curve::tube || c == Curve::fuzz; }
 

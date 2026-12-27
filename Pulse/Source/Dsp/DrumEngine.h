@@ -205,6 +205,7 @@ namespace detail
         const float g = 1.0f + drive * 7.0f;
         return std::tanh (x * g) / std::tanh (g);
     }
+
 }
 
 class DrumEngine
@@ -518,7 +519,8 @@ private:
                         ph += inc; if (ph >= 1.0) ph -= 1.0;
                         auto& mp = s.metalMod[(size_t) i];
                         mp += inc * 1.41; if (mp >= 1.0) mp -= 1.0;
-                        metal += w == square ? (ph < 0.5 ? 1.0f : -1.0f)          // el 808 original: cuadradas sin suavizar
+                        // el 808 original: 6 cuadradas (con polyBLEP: el mismo sonido, sin aliasing)
+                        metal += w == square ? osc (square, ph, inc, mp, 0.0f) * (1.0f / 0.62f)
                                              : osc (w, ph, inc, mp, 0.0f) * (w == sine || w == triangle ? 1.4f : 1.2f);
                     }
                     metal *= (1.0f / 6.0f);
@@ -557,8 +559,8 @@ private:
                 s.mod1 += s.base * 1.41 / fs;     if (s.mod1 >= 1.0) s.mod1 -= 1.0;
                 s.mod2 += s.base * 2.09 / fs;     if (s.mod2 >= 1.0) s.mod2 -= 1.0;
                 float sq;
-                if (w == square)                  // el cencerro del 808: cuadradas sin suavizar
-                    sq = ((s.phase1 < 0.5 ? 1.0f : -1.0f) + (s.phase2 < 0.5 ? 1.0f : -1.0f)) * 0.5f;
+                if (w == square)                  // el cencerro del 808: dos cuadradas (con polyBLEP, sin aliasing)
+                    sq = (osc (square, s.phase1, s.base / fs, 0.0, 0.0f) + osc (square, s.phase2, s.base * 1.4815 / fs, 0.0, 0.0f)) * (0.5f / 0.62f);
                 else
                 {
                     const float nzp = w == noiseWave ? tonedNoise() : 0.0f;
